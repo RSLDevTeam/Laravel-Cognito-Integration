@@ -2,6 +2,8 @@
 
 This is an independent minimal Laravel application demonstrating the RSL Cognito integration. Its committed lockfile uses Laravel 12 and PHP 8.2-compatible dependencies; the package also supports Laravel 13 on PHP 8.3 or later. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.2 or later with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
 
+This bundled example already configures a local path repository. To install a tagged GitHub release into a different Laravel application, follow the [installation guide](../../docs/INSTALLATION.md), including its repository setup and environment-variable steps.
+
 From this directory:
 
 ```sh

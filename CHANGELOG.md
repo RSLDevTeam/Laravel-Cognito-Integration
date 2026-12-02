@@ -2,6 +2,8 @@
 
 ## Unreleased — 2026-12-02
 
+- Clarified per-application GitHub repository setup, versioned/unversioned Composer installation, repository-access troubleshooting and matching environment placeholders.
+
 - Added an application upgrade guide covering pinned and compatible updates, breaking versions, configuration/views, deployment, rollback and earlier development installations.
 
 - Added a tested semantic-version release workflow, reusable compatibility CI, main-branch/version guards, and Composer tagged-release installation/update guidance.

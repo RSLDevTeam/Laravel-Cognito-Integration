@@ -1,6 +1,6 @@
 # Upgrade an existing Laravel application
 
-Use this guide when the application already has `rsl/laravel-cognito` installed. New installations are covered in the [README](../README.md); maintainers creating a new package version should use the [release guide](RELEASING.md).
+Use this guide when the application already has `rsl/laravel-cognito` installed. New installations and package-not-found troubleshooting are covered in the [installation guide](INSTALLATION.md); maintainers creating a new package version should use the [release guide](RELEASING.md).
 
 Version numbers below are examples. The target version must have an actual release tag in the configured private repository before Composer can install it.
 

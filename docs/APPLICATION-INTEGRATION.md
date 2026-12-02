@@ -6,7 +6,7 @@ If the application already has this package installed, use the [upgrade guide](U
 
 ## Connect an application
 
-1. Install `rsl/laravel-cognito` from the private repository or the local path repository described in the README. Laravel auto-discovers `RSL\LaravelCognito\CognitoServiceProvider`.
+1. Follow the [installation guide](INSTALLATION.md) to configure the GitHub VCS repository before running `composer require rsl/laravel-cognito`, then add the matching placeholders to the application’s `.env.example`. A local path repository remains available for development as described in the README. Laravel auto-discovers `RSL\LaravelCognito\CognitoServiceProvider`.
 2. Publish `cognito-config` and configure this app's region, pool ID, trusted OAuth domain, client ID, optional secret, exact callback URI and sign-out URI. RSL's self-hosted sign-in interface must participate in the supported OAuth authorization-code flow. The package does not create or host the sign-in UI.
 3. Add this app's callback and sign-out URLs to its Cognito app-client allowlists. Preserve other applications' entries. Enable authorization-code grant, `openid email profile`, and only the readable/writable attributes this application needs. User-writable claims must never grant application privileges.
 4. Bind `RSL\LaravelCognito\Contracts\UserResolver` and `RSL\LaravelCognito\Contracts\AccessPolicy` to application-owned implementations. The complete example contains ordinary Eloquent adapters; replace their model/schema assumptions with your application's requirements. Keep tenancy, subscriptions, account status and roles in the host.

@@ -14,14 +14,16 @@ The committed package and example lockfiles use a PHP 8.2-compatible Laravel 12 
 
 The full test suite is run against the lower baseline and Laravel 13 separately. See [verification evidence](docs/VERIFICATION.md) for actual runtime/framework versions and results. CI checks Laravel 12 on PHP 8.2/8.5 and Laravel 13 on PHP 8.5/8.6. Exact tested dependency versions are recorded in the lockfiles and verification report.
 
-## Install privately
+## Install from GitHub
 
-The source repository is `RSLDevTeam/Laravel-Cognito-Integration`. Create the first tagged release using **Actions → Release Composer package → Run workflow**, select `main`, and enter `0.1.0`. After the workflow succeeds, configure a consuming app:
+The Composer package is **`rsl/laravel-cognito`**, distributed directly from [RSLDevTeam/Laravel-Cognito-Integration](https://github.com/RSLDevTeam/Laravel-Cognito-Integration). [v0.1.0](https://github.com/RSLDevTeam/Laravel-Cognito-Integration/releases/tag/v0.1.0) is available. It is not registered on Packagist: configure the repository **before** requiring the package, from your consuming Laravel application's directory:
 
 ```sh
 composer config repositories.cognito vcs 'git@github.com:RSLDevTeam/Laravel-Cognito-Integration.git'
-composer require 'rsl/laravel-cognito:^0.1'
+composer require rsl/laravel-cognito
 ```
+
+Repository setup is needed once per consuming application, and the installing account or SSH/deploy key must have repository access. Commit the application's repository configuration and lockfile. Without an explicit version, Composer selects the latest compatible stable release. For **package not found**, repository access checks and matching `.env.example` variables, see the [complete installation guide](docs/INSTALLATION.md).
 
 To pin an exact release, use `composer require 'rsl/laravel-cognito:0.1.0'`. The `^0.1` constraint allows releases from `0.1.0` up to, but not including, `0.2.0`. Commit the consuming application's `composer.lock`; deployment `composer install` installs the version recorded there. To deliberately adopt a newer allowed release, run `composer update rsl/laravel-cognito --with-dependencies`, test it, and commit the updated lockfile.
 

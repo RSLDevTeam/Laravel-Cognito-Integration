@@ -18,12 +18,16 @@ The workflow supports stable three-part versions only: `v0.1.0`, `v0.1.1`, `v0.2
 
 For applications already using an older release, follow the [step-by-step upgrade guide](UPGRADING.md). It covers exact pins, compatible and breaking upgrades, published configuration/views, testing, deployment and rollback.
 
-Configure the private repository once, using an account or deploy credential that can read it:
+The package is hosted directly in GitHub rather than Packagist. Configure the repository in each consuming application before requiring it, using an account or deploy credential that can read it. The [installation guide](INSTALLATION.md) covers repository access, package-not-found errors and matching environment variables.
+
+For the latest compatible stable release:
 
 ```sh
 composer config repositories.cognito vcs 'git@github.com:RSLDevTeam/Laravel-Cognito-Integration.git'
-composer require 'rsl/laravel-cognito:0.1.0'
+composer require rsl/laravel-cognito
 ```
+
+To pin the first release exactly, run `composer require 'rsl/laravel-cognito:0.1.0'` after the repository setup command.
 
 For compatible patch updates within the pre-1.0 minor line:
 

@@ -8,6 +8,7 @@ on:
         required: true
         type: string
   push:
+    branches: [main]
     tags:
       - 'v[0-9]*.[0-9]*.[0-9]*'
 
@@ -21,19 +22,45 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
+      eligible: ${{ steps.source.outputs.eligible }}
       version: ${{ steps.version.outputs.version }}
       tag: ${{ steps.version.outputs.tag }}
       sha: ${{ steps.version.outputs.sha }}
     steps:
+      - name: Require a merged pull request for automatic releases
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_EVENT: ${{ github.event_name }}
+          RELEASE_REF: ${{ github.ref }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          eligible=true
+          if [[ "$RELEASE_EVENT" == 'push' && "$RELEASE_REF" == 'refs/heads/main' ]]; then
+            eligible=$(gh api "repos/$GH_REPO/commits/$RELEASE_SHA/pulls" --paginate --slurp | \
+              jq --arg sha "$RELEASE_SHA" --arg repo "$GH_REPO" \
+                'any(.[][]; .merged_at != null and .base.ref == "main" and .merge_commit_sha == $sha and .base.repo.full_name == $repo)')
+          fi
+          echo "eligible=$eligible" >> "$GITHUB_OUTPUT"
+          if [[ "$eligible" != 'true' ]]; then
+            echo 'No merged pull request matches this main commit; no release will be created.' >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/checkout@v7
+        if: steps.source.outputs.eligible == 'true'
         with:
           fetch-depth: 0
           persist-credentials: false
       - name: Validate version and release commit
+        if: steps.source.outputs.eligible == 'true'
         id: version
         env:
-          REQUESTED_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+          REQUESTED_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || (github.ref == 'refs/heads/main' && 'auto' || github.ref_name) }}
           RELEASE_EVENT: ${{ github.event_name }}
           RELEASE_REF: ${{ github.ref }}
         run: |
@@ -44,6 +71,7 @@ jobs:
 
   checks:
     needs: validate
+    if: needs.validate.outputs.eligible == 'true'
     uses: ./.github/workflows/tests.yml
     with:
       ref: ${{ needs.validate.outputs.sha }}
@@ -70,7 +98,7 @@ jobs:
           RELEASE_EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          if [[ "$RELEASE_EVENT" == 'workflow_dispatch' ]]; then
+          if [[ "$RELEASE_EVENT" == 'workflow_dispatch' || "$GITHUB_REF" == 'refs/heads/main' ]]; then
             # A failed publish job can be retried after its tag was already created.
             # Never update the ref: the commit check below must still match.
             if ! gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" > /dev/null 2>&1; then
@@ -83,6 +111,10 @@ jobs:
           if [[ "$actual_sha" != "$RELEASE_SHA" ]]; then
             echo 'The remote tag no longer points to the validated commit.' >&2
             exit 1
+          fi
+          if gh release view "$RELEASE_TAG" > /dev/null 2>&1; then
+            echo "Release $RELEASE_TAG already exists at the validated commit."
+            exit 0
           fi
           gh release create "$RELEASE_TAG" \
             --verify-tag \

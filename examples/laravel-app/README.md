@@ -1,6 +1,6 @@
-# Standalone Laravel 13 example
+# Standalone Laravel example
 
-This is an independent minimal Laravel application demonstrating the RSL Cognito integration. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.5 or 8.6 with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
+This is an independent minimal Laravel application demonstrating the RSL Cognito integration. Its committed lockfile uses Laravel 12 and PHP 8.2-compatible dependencies; the package also supports Laravel 13 on PHP 8.3 or later. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.2 or later with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
 
 From this directory:
 

@@ -3,8 +3,8 @@
 namespace RSL\LaravelCognito\Tests;
 
 use Firebase\JWT\JWT;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\Factory;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Psr\Clock\ClockInterface;
 use RSL\LaravelCognito\CognitoServiceProvider;
@@ -46,7 +46,7 @@ abstract class TestCase extends \Orchestra\Testbench\TestCase
     protected function tearDown(): void
     {
         parent::tearDown();
-        File::deleteDirectory($this->directory);
+        (new Filesystem)->deleteDirectory($this->directory);
     }
 
     protected function signed(array $overrides = [], ?string $kid = 'test-key', string $algorithm = 'RS256', ?string $private = null): string

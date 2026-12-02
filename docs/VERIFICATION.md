@@ -1,31 +1,46 @@
-# Verification record — 1 December 2026
+# Verification record — 2 December 2026
 
-## Executed checks
+## Compatibility checks actually executed
+
+Minimum requirements are Laravel 12 and PHP 8.2. Laravel 13 support is retained; Laravel 13 itself needs PHP 8.3 or later.
+
+| Laravel | PHP | Harness / runner | Complete package + example integration suite |
+| --- | --- | --- | --- |
+| 12.75.0 | 8.2.36 | Testbench 10.12.0 / PHPUnit 11.5.58 | **138 tests, 360 assertions, passed** |
+| 12.75.0 | 8.5.12 | Testbench 10.12.0 / PHPUnit 11.5.58 | **138 tests, 360 assertions, passed** |
+| 13.45.0 | 8.5.12 | Testbench 11.3.0 / PHPUnit 13.4.8 | **138 tests, 360 assertions, passed** |
+| 13.45.0 | 8.6.0 | Testbench 11.3.0 / PHPUnit 13.4.8 | **138 tests, 360 assertions, passed** |
+
+No tests were skipped. Actual two-process callback-consumption and first-login SQLite races ran successfully. Other PHP/framework combinations were not executed locally. CI is configured for these four combinations; remote CI results are not claimed here.
+
+The committed root and standalone example lockfiles use Laravel 12.75.0 with PHP 8.2-compatible dependencies. Composer's root platform version is set to PHP 8.2.0 for dependency resolution; native execution was tested on the supported PHP 8.2.36 patch release. Laravel 13 dependencies were resolved and tested in a separate temporary copy after removing that development platform setting, leaving the committed Laravel 12 baseline intact.
+
+Both graphs use AWS SDK **3.411.0**, JWT **7.2.2** and PHPStan **2.3.7**. The Laravel 12 baseline uses Pint **1.30.4**; Laravel 13 checks use Pint **1.32.3**. Composer used was **2.11.1**. Compatible development-tool versions are selected by PHP/framework constraints; runtime security verification and optional administration remain intact.
+
+## Other checks executed
 
 | Check | Actual result |
 | --- | --- |
-| Package Composer validation | `composer validate --strict` passed |
-| Standalone example Composer validation | `composer validate --strict --working-dir=examples/laravel-app` passed |
-| Formatting | Laravel Pint 1.32.3, `composer check`, passed |
-| Static analysis | PHPStan 2.3.7, level 5, core + example app, `composer analyse`, no errors; no baseline/suppressions |
-| Package and example integration suite, PHP 8.5.12 | **138 tests, 360 assertions, passed**, no skipped tests |
-| Same complete suite, PHP 8.6.0 | **138 tests, 360 assertions, passed**, no skipped tests |
-| Example's independent smoke script, both runtimes | Own Composer installation, bootstrap, routes/views, isolated SQLite migrations, resolver and policy passed |
-| Provider auto-discovery | Real example `composer install` / `artisan package:discover` passed |
-| Configuration cache | Example `artisan config:cache` and `config:clear` passed |
-| Route registration/cache | Four expected Cognito routes; `artisan route:cache` and `route:clear` passed |
-| PHP syntax | All project PHP source/config/migration/test files passed `php -l` |
-| Dependency security audit | `composer audit --locked --format=json`: no advisories or abandoned packages |
+| Root and standalone example `composer validate --strict` | Passed |
+| Native PHP 8.2 `composer check-platform-reqs` | Passed, including development dependencies |
+| PHP 8.2 source/config/migration/test syntax | 47 files passed native `php -l` |
+| Formatting | Pint checks passed on the Laravel 12 and Laravel 13 graphs |
+| Static analysis | PHPStan level 5, PHP 8.2 language target, core + example app, no errors and no suppressions/baseline |
+| Independent example smoke check | Laravel 12 / PHP 8.2 and Laravel 13 / PHP 8.5 + 8.6 passed |
+| Example provider auto-discovery | Real Composer package discovery passed on Laravel 12 and 13 |
+| Example configuration caching | Passed on Laravel 12 / PHP 8.2 and Laravel 13 / PHP 8.5 |
+| Example route caching | Laravel 12 / PHP 8.2 `route:cache` and `route:clear` passed |
+| Baseline dependency audit | `composer audit --locked --format=json`: no advisories or abandoned packages |
 
-Installed graph: Laravel **13.44.1**, AWS SDK **3.410.0**, JWT **7.2.2**, Orchestra Testbench **11.3.0**, PHPUnit **13.4.8**, Pint **1.32.3**, PHPStan **2.3.7**. Exact transitive versions are recorded in the two Composer lockfiles. Composer used was 2.11.1.
+The PHP 8.2.36 and PHP 8.6.0 runtimes were downloaded as official Homebrew bottles, SHA-256 verified and run from temporary storage. Their supporting libraries were isolated where required; the system PHP installation was not changed. PHPStan runs sequentially with an explicit 512 MB memory budget because its usual worker coordination needs a restricted local listener and its dependency parsing can exceed PHP's default 128 MB budget.
 
-PHP 8.6.0 was downloaded as the official Homebrew bottle, verified against its published SHA-256, and run from temporary storage; the system PHP installation was not replaced. The same locked graph passed on PHP 8.5.12 and 8.6.0. The temporary-runtime suite command was `/private/tmp/cognito-php86/php/8.6.0/bin/php -n vendor/bin/phpunit --no-progress`. CI repeats the declared PHP 8.5/8.6 + Laravel 13 combinations, but the GitHub workflow itself has not been run remotely.
+The only compatibility adjustments in application/test code were using the routed controller's route directly (compatible with Laravel 12's type declarations) and performing test-directory cleanup through a standalone filesystem object after Testbench teardown. No authentication checks were removed or replaced with mocked verification success.
 
-Tests use real ephemeral 2048-bit RSA keys and signatures, an injected fake clock, Laravel HTTP fakes with unexpected requests blocked, and AWS SDK MockHandler results/errors with fake credentials. No test contacts a Cognito pool. The two-process callback-consumption race and two-process first-login SQLite race both ran successfully; they are skipped only on systems without pcntl. SQLite uniqueness/transaction rollback and tombstone/disabled-account tests ran. Lock/cache tests use file storage. Redis, database-backed sessions/cache locks, MySQL, PostgreSQL and a multi-node deployment have not been integration-tested here.
+Tests use real ephemeral 2048-bit RSA signatures, an injected fake clock, Laravel HTTP fakes that reject unexpected calls, and AWS MockHandler responses/errors with fake credentials. No test contacts the shared pool. The independent example smoke check uses its own Composer installation/bootstrap, views/routes, isolated SQLite migrations, resolver and access policy.
 
-Coverage includes state/nonce/PKCE, public/confidential token exchange, original callback URI preservation, malformed/denied/replayed callbacks, expiry and attempt bounds, multiple tabs, signature/claim/algorithm failures, trusted JWKS routing, rotation/cooldown/cache isolation/outages, pre-login policy checks, guard selection, safe intended redirects, session regeneration, real CSRF rejection on POST logout, remote-logout configuration failure, optional/custom routes, identity ownership and collisions, preservation of existing password hashes, explicit linking, role allowlists, admin gates/authorization, AWS error taxonomy, pagination/filter escaping, explicit writes and partial audit failure.
+Coverage includes state/nonce/PKCE, public/confidential token exchange, original callback URI preservation, malformed/denied/replayed callbacks, expiry and attempt bounds, multiple tabs, signature/claim/algorithm failures, trusted JWKS routing, rotation/cooldown/cache isolation/outages, pre-login policy checks, configured guards, safe intended redirects, session regeneration, real CSRF rejection on POST logout, optional/custom routes, stable identity ownership, account collisions, password-hash preservation, controlled linking, role allowlists, admin feature/authorization guards, error taxonomy, pagination/filter escaping, explicit writes and partial audit failure.
 
-PHPStan is run in sequential debug mode because its usual worker coordination opens a local listener that is restricted in this environment. Analysis still runs fully and reports no suppressed findings.
+Lock/cache tests use file storage; database tests use SQLite. Redis, database-backed session/cache locks, MySQL, PostgreSQL and multi-node deployments have not been integration-tested here.
 
 ## External setup still required
 
@@ -35,10 +50,6 @@ PHPStan is run in sequential debug mode because its usual worker coordination op
 - Host-specific resolver/access policy, schema/key-type and identity backfill/linking review; deploy migrations separately.
 - Production HTTPS, independent app key/cookies, server-side sessions, shared lock-capable cache and deployment cache refresh.
 - Optional administration only: explicit host permissions/auditing, chosen feature switches/attribute allowlists and scoped IAM credentials/role.
-- A private Git repository and version tag only when the owner chooses to distribute the package remotely.
+- A Composer version tag when the owner chooses a versioned release; the source repository is already configured.
 
-**Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, host authentication switch, host migration, password migration, remote package publication or remote CI execution. The example's temporary database checks never touched a host application's database.
-
-## RSL rename verification — 2 December 2026
-
-The package identity is now `rsl/laravel-cognito`, with the `RSL\LaravelCognito` namespace. The root and standalone example Composer lockfiles/autoloaders were regenerated. The complete suite passed again on PHP 8.5.12 and 8.6.0 (138 tests, 360 assertions on each), along with the independent example smoke check, Composer validation, formatting, static analysis, provider discovery and configuration/route caching. Dependency versions were preserved. The application-specific adoption guide was replaced with general Laravel application integration guidance. No hosted authentication or shared AWS resource changes were performed.
+**Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, host authentication switch, host migration, password migration, remote Composer registry publication. Remote CI results have not been verified. The example's temporary database checks never touched a host application's database.

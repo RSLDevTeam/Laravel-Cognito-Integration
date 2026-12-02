@@ -7,8 +7,15 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        php: ['8.5', '8.6']
-        laravel: ['13.*']
+        include:
+          - php: '8.2'
+            laravel: '12.*'
+          - php: '8.5'
+            laravel: '12.*'
+          - php: '8.5'
+            laravel: '13.*'
+          - php: '8.6'
+            laravel: '13.*'
     steps:
       - uses: actions/checkout@v7
       - uses: shivammathur/setup-php@v2
@@ -16,12 +23,26 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: openssl, mbstring, pdo_sqlite, pcntl
           coverage: none
-      - run: composer install --no-interaction --prefer-dist
+      - name: Install locked Laravel 12 baseline
+        if: matrix.laravel == '12.*'
+        run: composer install --no-interaction --prefer-dist
+      - name: Resolve Laravel 13 test dependencies
+        if: matrix.laravel == '13.*'
+        run: |
+          composer config --unset platform.php
+          composer require --dev "laravel/framework:${{ matrix.laravel }}" 'orchestra/testbench:^11.3' --with-all-dependencies --no-interaction --prefer-dist
       - run: composer validate --strict
       - run: composer check
       - run: composer analyse
       - run: composer test
-      - run: composer install --working-dir=examples/laravel-app --no-interaction --prefer-dist
+      - name: Install locked Laravel 12 example
+        if: matrix.laravel == '12.*'
+        run: composer install --working-dir=examples/laravel-app --no-interaction --prefer-dist
+      - name: Resolve Laravel 13 example
+        if: matrix.laravel == '13.*'
+        run: |
+          composer config --working-dir=examples/laravel-app --unset platform.php
+          composer require --working-dir=examples/laravel-app "laravel/framework:${{ matrix.laravel }}" --with-all-dependencies --no-interaction --prefer-dist
       - working-directory: examples/laravel-app
         run: |
           cp .env.example .env

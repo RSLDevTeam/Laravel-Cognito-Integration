@@ -6,9 +6,13 @@ Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`
 
 The RSL sign-in interface may be self-hosted; user-pool identity and token signing remain in Amazon Cognito. Configure the trusted OAuth hostname that serves the authorization, token and logout endpoints required by this package. A standalone sign-in UI must integrate with that authorization-code flow; its webpage URL alone is not an OAuth endpoint. No RSL deployment hostname or credentials are assumed or bundled.
 
-## Validated versions
+## Supported versions
 
-The latest stable versions resolved on 1 December 2026 are PHP 8.6.0, Laravel 13.44.1, AWS SDK 3.410.0, firebase/php-jwt 7.2.2, Orchestra Testbench 11.3.0 and PHPUnit 13.4.8. Validated runtimes are PHP 8.5.12 and 8.6.0. The package requires PHP `^8.5` and Laravel 13; Laravel 12 and older PHP runtimes are not claimed or tested. Composer lockfiles preserve the exact tested graph; use `composer update` and run checks when upgrading. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+
+The committed package and example lockfiles use a PHP 8.2-compatible Laravel 12 dependency set. Development tooling resolves compatible versions: Testbench 10 / PHPUnit 11 for the PHP 8.2 baseline, and Testbench 11 / a compatible PHPUnit release for Laravel 13. Composer's root `config.platform.php=8.2.0` keeps baseline updates installable on PHP 8.2 even when dependencies are resolved using a newer development machine; this root-only setting does not restrict consuming applications to Laravel 12.
+
+The full test suite is run against the lower baseline and Laravel 13 separately. See [verification evidence](docs/VERIFICATION.md) for actual runtime/framework versions and results. CI checks Laravel 12 on PHP 8.2/8.5 and Laravel 13 on PHP 8.5/8.6. Exact tested dependency versions are recorded in the lockfiles and verification report.
 
 ## Install privately
 
@@ -154,8 +158,8 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 
 ## Example and adoption
 
-See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI tests the declared PHP 8.5 and 8.6 / Laravel 13 combinations; other combinations are not claimed.
+See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
 
 ## Documentation used
 
-Implementation follows the [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases), [Laravel session blocking](https://laravel.com/docs/13.x/session#session-blocking), [AWS authorization endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html), [AWS token endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html), [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-php/v3/developer-guide/guide_credentials_default_chain.html), and [JWT library verification API](https://github.com/googleapis/php-jwt). Exact APIs were also checked against installed dependency source.
+Implementation follows the [Laravel 12 release requirements](https://laravel.com/docs/12.x/releases) and [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases), [Laravel session blocking](https://laravel.com/docs/13.x/session#session-blocking), [AWS authorization endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html), [AWS token endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html), [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-php/v3/developer-guide/guide_credentials_default_chain.html), and [JWT library verification API](https://github.com/googleapis/php-jwt). Exact APIs were also checked against installed dependency source.

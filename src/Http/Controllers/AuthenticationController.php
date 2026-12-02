@@ -37,7 +37,7 @@ final class AuthenticationController
         $driver = config('session.driver');
         $lockStore = $manager->blockDriver() ?? config('cache.default');
         $lockDriver = config('cache.stores.'.$lockStore.'.driver');
-        if (! $request->hasSession() || ! in_array($driver, ['file', 'database', 'redis'], true) || ! in_array($lockDriver, ['file', 'database', 'redis'], true) || (($request->route()?->locksFor() ?? ($manager->shouldBlock() ? $manager->defaultRouteBlockLockSeconds() : 0)) < 120)) {
+        if (! $request->hasSession() || ! in_array($driver, ['file', 'database', 'redis'], true) || ! in_array($lockDriver, ['file', 'database', 'redis'], true) || (($request->route()->locksFor() ?? ($manager->shouldBlock() ? $manager->defaultRouteBlockLockSeconds() : 0)) < 120)) {
             throw new CognitoException('session_lock_required');
         }
     }

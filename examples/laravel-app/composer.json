@@ -15,8 +15,8 @@
         }
     ],
     "require": {
-        "php": "^8.5",
-        "laravel/framework": "^13.44",
+        "php": "^8.2",
+        "laravel/framework": "^12.0 || ^13.0",
         "rsl/laravel-cognito": "^0.1"
     },
     "autoload": {
@@ -32,7 +32,10 @@
     },
     "config": {
         "allow-plugins": false,
-        "sort-packages": true
+        "sort-packages": true,
+        "platform": {
+            "php": "8.2.0"
+        }
     },
     "description": "Standalone Laravel application demonstrating the reusable RSL Cognito integration."
 }

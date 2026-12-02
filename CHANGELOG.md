@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-rc.5 — automatic Laravel integration
+
+- Automatically bind the Eloquent resolver and active-user policy when the application supplies no override; infer the user model from the configured Laravel guard.
+- Register the identity migration with normal artisan migrate; support custom migration/schema opt-out. No migrations execute on boot.
+- Detect disabled/soft-deleted users, provide a standard name fallback and infer the model for optional sync observers. Preserve custom bindings and deny-by-default administrative authorization.
+
 ## 0.2.0-rc.4 — minimal consuming-app configuration
 
 - Reduce the published config and base environment example to seven Cognito connection settings; remove host-session and optional tuning entries from the required setup.

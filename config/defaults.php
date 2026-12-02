@@ -9,7 +9,7 @@ return [
     // Set false for direct Cognito/OIDC with nonce and S256 PKCE.
     'broker_compatibility' => (bool) env('COGNITO_BROKER_COMPATIBILITY', true),
     'allow_local_http' => (bool) env('COGNITO_ALLOW_LOCAL_HTTP', false), // localhost/127.0.0.1 only.
-    'guard' => env('COGNITO_GUARD', 'web'), // Must be a session guard.
+    'guard' => env('COGNITO_GUARD', config('auth.defaults.guard', 'web')), // Must be a session guard.
     'routes' => [
         'enabled' => (bool) env('COGNITO_ROUTES_ENABLED', true),
         'prefix' => env('COGNITO_ROUTE_PREFIX', 'cognito'),
@@ -25,13 +25,14 @@ return [
     'cache_prefix' => env('COGNITO_CACHE_PREFIX', 'cognito:jwks:'),
     'jwks_ttl' => (int) env('COGNITO_JWKS_TTL', 3600),
     'jwks_refresh_interval' => (int) env('COGNITO_JWKS_REFRESH_INTERVAL', 30),
-    // Bind these contracts in the application's provider, or set implementation class names.
+    // Optional overrides: defaults are EloquentUserResolver and EloquentAccessPolicy.
     'user_resolver' => null,
     'first_login_redirect' => env('COGNITO_FIRST_LOGIN_REDIRECT'),
     'public_routes' => [], // Route-name patterns, e.g. health or public.*
     'blocked_roles' => array_values(array_filter(array_map('trim', explode(',', env('COGNITO_BLOCKED_ROLES', ''))), fn ($v) => $v !== '')),
     'provisioning' => [
-        'model' => null, // Authenticatable Eloquent model; opt in to EloquentUserResolver.
+        'model' => null, // Infer from the configured guard's Eloquent user provider.
+        'load_migrations' => true, // Register with normal artisan migrate; never execute on boot.
         'identity_table' => 'cognito_identities',
         'claims' => ['email' => 'email', 'username' => 'cognito:username', 'name' => 'name'],
         'columns' => ['email' => 'email', 'username' => null, 'name' => 'name', 'verified_at' => 'email_verified_at', 'disabled' => null],

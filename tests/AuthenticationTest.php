@@ -7,6 +7,8 @@ use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RSL\LaravelCognito\Auth\EloquentAccessPolicy;
+use RSL\LaravelCognito\Auth\EloquentUserResolver;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Data\VerifiedIdentity;
@@ -233,8 +235,8 @@ final class AuthenticationTest extends TestCase
         foreach (['cognito-config', 'cognito-views', 'cognito-migrations'] as $tag) {
             $this->assertNotEmpty(ServiceProvider::pathsToPublish(null, $tag));
         }
-        $this->expectExceptionMessage('missing_binding_user_resolver');
-        $this->app->make(UserResolver::class);
+        $this->assertInstanceOf(EloquentUserResolver::class, $this->app->make(UserResolver::class));
+        $this->assertInstanceOf(EloquentAccessPolicy::class, $this->app->make(AccessPolicy::class));
     }
 
     public function test_optional_migration_and_password_routes_are_disabled_by_default(): void

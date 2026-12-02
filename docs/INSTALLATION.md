@@ -59,9 +59,9 @@ The package loads advanced defaults automatically from `vendor/rsl/laravel-cogni
 'roles' => ['preserve' => ['admin']],
 ```
 
-For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. Keep the existing host `UserResolver` and `AccessPolicy` bindings; configuration alone does not supply application-specific account policy.
+For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. No `UserResolver` / `AccessPolicy` bindings are needed for a standard Eloquent user model: the package supplies both and detects the model from Laravel auth configuration. Existing host overrides remain in place.
 
-Continue with the [application integration guide](APPLICATION-INTEGRATION.md) to bind the application's user resolver/access policy, review its optional identity migration, configure sessions/locks and register login/logout UI. Installing the Composer package alone does not complete the host application's authentication setup. Refresh the configuration cache after setting real environment values as described in the README.
+For a standard Laravel app with `users.id` as an unsigned bigint and the usual name/email/password/email_verified_at fields, run `php artisan migrate` once: the package's identity migration is registered automatically. No migration publication or provider changes are required. The default access policy admits active provisioned users from the configured pool. Follow the [application integration guide](APPLICATION-INTEGRATION.md) for custom access rules, UUID/ULID/table schemas, sessions/locks and login/logout UI. Refresh the configuration cache after setting real environment values as described in the README.
 
 ## Troubleshoot package not found
 

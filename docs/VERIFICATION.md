@@ -1,6 +1,10 @@
 # Verification record — 2 December 2026
 
-## Minimal configuration cleanup — current local checks
+## Automatic bindings — current local checks
+
+New integration tests exercise default contracts and model inference, full signed login without host bindings, name fallback, disabled/soft-deleted denial before profile updates, explicit/custom binding precedence, non-Eloquent provider rejection, denied administration without a host authorizer, automatic migration discovery through `artisan migrate`, and optional sync using the inferred model. Existing custom example bindings continue to work.
+
+## Minimal configuration cleanup
 
 The published config and base environment template now contain only seven connection settings. Advanced defaults load automatically and existing overrides remain supported. Integration tests verify login from minimal settings and partial nested overrides, including explicitly empty role lists. Example config/route caching and the independent smoke check passed; temporary caches were cleared afterwards.
 
@@ -10,7 +14,7 @@ Broker mode now matches WordPress request fields: state is retained, and PKCE ch
 
 ## Full package integration — local checks
 
-- **188 tests, 591 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
+- **199 tests, 632 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
 - Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state and direct-mode S256 PKCE/nonce, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state fails in both modes; missing nonce fails when requested; token exchange includes `code_verifier` only for PKCE-enabled attempts.
 - New integration tests use real SQLite tables, Spatie roles and Laravel hashing: configurable provisioning, stable subject links, email collision rejection, blocked-role case/whitespace/comma semantics, rejection before custom resolver/writes, managed-role removal, privileged-role preservation and transaction rollback.
 - Middleware tests distinguish local sessions from Cognito sessions, browser redirects from JSON 401s, and public route exceptions. First-account fallback redirect and a full signed callback are tested.
@@ -20,7 +24,7 @@ Broker mode now matches WordPress request fields: state is retained, and PKCE ch
 
 | Check | Result |
 | --- | --- |
-| Full package + example integration PHPUnit suite | Passed: 188 tests / 591 assertions |
+| Full package + example integration PHPUnit suite | Passed: 199 tests / 632 assertions |
 | Pint formatting | Passed |
 | PHPStan level 5, PHP 8.2 target, package + example | Passed, no baseline/suppressions |
 | Root and standalone example Composer validation | Both passed with `--strict` |
@@ -34,7 +38,7 @@ The current feature expansion has not been rerun against the historical PHP 8.2 
 
 ## Remaining deployment setup
 
-Configure the consuming application's model/schema, AccessPolicy, Spatie `HasRoles` and pre-created guard-specific roles. Review/publish missing Spatie and Cognito identity migrations; run through the normal deployment process. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
+Standard Eloquent applications use automatic resolver/policy/model discovery and the identity migration registered with artisan migrate. Review schema/key compatibility before applying it. Custom admission rules can override AccessPolicy. Spatie HasRoles, permission migrations and pre-created guard-specific roles are needed only when role mapping is enabled. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
 
 AWS needs the exact callback/logout URL allowlists, code grant/scopes, a `/login` broker that returns state and authenticates its confidential client, and a signed `auth_time`/fresh prompt flow for sensitive actions. Optional admin/sync/password features need an explicit host AdminAuthorization policy, individual feature/attribute allowlists and a pool-scoped IAM execution role. Migration needs a dedicated secret and separately deployed Lambda using the documented request/response mapping. Enabled sync needs queue tables/infrastructure, shared locks and a running worker. Run live staging checks before rollout. See [FEATURES.md](FEATURES.md) and [AWS-SETUP.md](AWS-SETUP.md).
 

@@ -9,17 +9,32 @@ use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Facades\DB;
 use RSL\LaravelCognito\Exceptions\CognitoException;
 
-/** Optional Eloquent adapter. Host schemas can replace UserResolver instead. */
+/** Default Eloquent adapter. Host schemas can override the model or replace UserResolver. */
 final class LocalUsers
 {
     public function __construct(private Settings $settings) {}
 
-    public function model(): Model&Authenticatable
+    /** Resolve the Eloquent model behind the configured Laravel guard, unless explicitly overridden. */
+    public function modelClass(): string
     {
         $class = $this->settings->get('provisioning.model');
+        if ($class === null) {
+            $provider = config('auth.guards.'.$this->settings->get('guard').'.provider');
+            if (! is_string($provider) || config('auth.providers.'.$provider.'.driver') !== 'eloquent') {
+                throw new CognitoException('eloquent_user_model_required');
+            }
+            $class = config('auth.providers.'.$provider.'.model');
+        }
         if (! is_string($class) || ! is_a($class, Model::class, true) || ! is_a($class, Authenticatable::class, true)) {
             throw new CognitoException('eloquent_user_model_required');
         }
+
+        return $class;
+    }
+
+    public function model(): Model&Authenticatable
+    {
+        $class = $this->modelClass();
         $model = new $class;
         if ($model->getConnectionName() !== null && $model->getConnectionName() !== DB::getDefaultConnection()) {
             throw new CognitoException('identity_connection_must_match_user');
@@ -42,6 +57,9 @@ final class LocalUsers
     public function active(Model $user): bool
     {
         $disabled = $this->column('disabled');
+        if ($disabled === null && array_key_exists('disabled', $user->getAttributes())) {
+            $disabled = 'disabled';
+        }
 
         return (! method_exists($user, 'trashed') || ! $user->trashed()) && (! $disabled || ! $user->getAttribute($disabled));
     }

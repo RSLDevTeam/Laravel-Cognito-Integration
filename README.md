@@ -49,18 +49,20 @@ php artisan vendor:publish --tag=cognito-views
 php artisan vendor:publish --tag=cognito-migrations
 ```
 
-Publishing the migration does **not** run it. Review its user table/key type and database collation before `php artisan migrate`. Never apply the example's users-table migration to an existing application. Use the host's own application key; generate one for a **new** app with `php artisan key:generate`. Do not rotate an existing app's key as part of installation.
+The package registers its identity migration automatically with normal `php artisan migrate`; a standard `users.id` bigint schema needs no migration publication. Publishing remains available for custom schemas. Package boot never runs migrations. Review its user table/key type and database collation before `php artisan migrate`. Never apply the example's users-table migration to an existing application. Use the host's own application key; generate one for a **new** app with `php artisan key:generate`. Do not rotate an existing app's key as part of installation.
 
 ## Application contracts
 
-Bind both contracts in your application's service provider `register()` method:
+The package binds `UserResolver` to `EloquentUserResolver` and `AccessPolicy` to `EloquentAccessPolicy` automatically. It uses the Eloquent model from the configured Laravel session guard (normally `App\Models\User`), so a standard app needs no `AppServiceProvider` changes or extra model setting. The default policy permits persisted active users, rejecting soft-deleted accounts and an existing `disabled` flag. Existing email collisions require explicit linking. Optional role mapping remains disabled.
+
+For application-specific provisioning or admission rules, override either contract in your service provider's `register()` method:
 
 ```php
 $this->app->bind(\RSL\LaravelCognito\Contracts\UserResolver::class, \App\Auth\CognitoUserResolver::class);
 $this->app->bind(\RSL\LaravelCognito\Contracts\AccessPolicy::class, \App\Auth\CognitoAccessPolicy::class);
 ```
 
-The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. A missing binding throws a clear `CognitoException` when resolved; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
+The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. Explicit invalid overrides fail rather than silently falling back. Optional administration still requires its own host authorization binding; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
 
 `UserResolver::resolve(VerifiedIdentity): Authenticatable` owns provisioning and identity linking. `AccessPolicy::allows(Authenticatable, VerifiedIdentity): bool` owns application access. `VerifiedIdentity` is readonly: `issuer`, `subject`, optional Cognito `username`, `email`, nullable boolean `emailVerified`, `name`, `givenName`, `familyName`, and `hasClaim()` / `claim()`. `false` is distinct from an absent verification claim. Other verified claims are available by value; nonce and OAuth token fields are excluded. Do not construct this object from unverified browser data.
 
@@ -68,7 +70,7 @@ The package does not own your local model, table, roles, password policy, busine
 
 ## Configuration and routes
 
-Copy the seven connection values from `.env.example` to the host. The published `config/cognito.php` contains only those values. Internal `config/defaults.php` supplies advanced defaults automatically; add only needed overrides to the host’s `config/cognito.php`. Partial option groups inherit their missing defaults, and explicit lists replace their defaults. Existing advanced environment overrides still work, but none are required for basic installation. Host user-resolver/access-policy bindings and session setup still apply. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
+Copy the seven connection values from `.env.example` to the host. The published `config/cognito.php` contains only those values. Internal `config/defaults.php` supplies advanced defaults automatically; add only needed overrides to the host’s `config/cognito.php`. Partial option groups inherit their missing defaults, and explicit lists replace their defaults. Existing advanced environment overrides still work, but none are required for basic installation. Standard host user-model bindings are automatic; existing custom bindings and normal Laravel session setup still apply. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
 
 Default routes all use Laravel's `web` middleware:
 

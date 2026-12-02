@@ -64,6 +64,9 @@ final class EloquentUserResolver implements UserResolver
         foreach (['name', 'username'] as $field) {
             if ($column = $this->users->column($field)) {
                 $value = $identity->claim($this->settings->get('provisioning.claims.'.$field));
+                if ($field === 'name' && $this->settings->get('provisioning.claims.name') === 'name' && ($value === null || $value === '')) {
+                    $value = trim(($identity->givenName ?? '').' '.($identity->familyName ?? '')) ?: ($identity->username ?? $email);
+                }
                 if (! is_string($value) || $value === '') {
                     throw new CognitoException('invalid_profile_claim');
                 }

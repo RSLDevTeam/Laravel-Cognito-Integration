@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\Auth\EloquentAccessPolicy;
+use RSL\LaravelCognito\Auth\EloquentUserResolver;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
 use RSL\LaravelCognito\Contracts\AdminAuthorization;
 use RSL\LaravelCognito\Contracts\UserResolver;
@@ -16,6 +18,7 @@ use RSL\LaravelCognito\Exceptions\CognitoException;
 use RSL\LaravelCognito\Http\Middleware\RequireCognito;
 use RSL\LaravelCognito\Services\CognitoAdminService;
 use RSL\LaravelCognito\Services\LocalUserObserver;
+use RSL\LaravelCognito\Services\LocalUsers;
 use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\SyncContext;
 use RSL\LaravelCognito\Services\SystemClock;
@@ -35,9 +38,9 @@ final class CognitoServiceProvider extends ServiceProvider
             ));
         }
         $this->app->bindIf(ClockInterface::class, SystemClock::class);
-        foreach ([UserResolver::class => 'user_resolver', AccessPolicy::class => 'access_policy', AdminAuthorization::class => 'admin.authorization'] as $contract => $key) {
-            $this->app->bindIf($contract, function ($app) use ($key, $contract) {
-                $class = $app['config']->get('cognito.'.$key);
+        foreach ([UserResolver::class => ['user_resolver', EloquentUserResolver::class], AccessPolicy::class => ['access_policy', EloquentAccessPolicy::class], AdminAuthorization::class => ['admin.authorization', null]] as $contract => [$key, $default]) {
+            $this->app->bindIf($contract, function ($app) use ($key, $contract, $default) {
+                $class = $app['config']->get('cognito.'.$key) ?? $default;
                 if (! is_string($class) || ! is_a($class, $contract, true)) {
                     throw new CognitoException('missing_binding_'.$key);
                 }
@@ -81,7 +84,13 @@ final class CognitoServiceProvider extends ServiceProvider
         foreach ([RoleAttached::class, RoleDetached::class] as $event) {
             $this->app['events']->listen($event, [LocalUserObserver::class, 'rolesChanged']);
         }
+        if (config('cognito.provisioning.load_migrations')) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
+        }
         $model = config('cognito.provisioning.model');
+        if ($model === null && (config('cognito.sync.registration') || config('cognito.sync.profile') || config('cognito.sync.roles'))) {
+            $model = $this->app->make(LocalUsers::class)->modelClass();
+        }
         if (is_string($model) && is_subclass_of($model, Model::class)) {
             $model::observe(LocalUserObserver::class);
         }

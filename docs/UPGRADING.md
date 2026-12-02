@@ -1,0 +1,116 @@
+# Upgrade an existing Laravel application
+
+Use this guide when the application already has `rsl/laravel-cognito` installed. New installations are covered in the [README](../README.md); maintainers creating a new package version should use the [release guide](RELEASING.md).
+
+Version numbers below are examples. The target version must have an actual release tag in the configured private repository before Composer can install it.
+
+## 1. Check the installed version and release changes
+
+From the consuming application's directory:
+
+```sh
+composer show rsl/laravel-cognito
+```
+
+Check the application's `composer.json` requirement, the target release notes and the [package changelog](../CHANGELOG.md). Confirm that the target supports the application's PHP and Laravel versions. Perform the upgrade in a development branch or staging environment and retain the previous application revision and lockfile for rollback.
+
+## 2. Choose the correct update command
+
+### Existing compatible range, such as ^0.1
+
+An existing `^0.1` requirement permits `0.1.1`, `0.1.2`, and later `0.1.x` releases, but does not permit `0.2.0`. Preview the change, then update:
+
+```sh
+composer update rsl/laravel-cognito --with-dependencies --dry-run
+composer update rsl/laravel-cognito --with-dependencies
+```
+
+Composer chooses the newest compatible release allowed by the existing requirement and the application's other dependencies. Review the changes to both `composer.json` and `composer.lock`.
+
+### Exact version pin, such as 0.1.0
+
+An exact `0.1.0` requirement stays at `0.1.0` even when you run `composer update`. To move to an exact `0.1.1` release, change the requirement explicitly:
+
+```sh
+composer require 'rsl/laravel-cognito:0.1.1'
+```
+
+Alternatively, opt into compatible patch releases:
+
+```sh
+composer require 'rsl/laravel-cognito:^0.1'
+```
+
+### New minor or major release outside the current range
+
+Before 1.0, a minor release may contain incompatible changes. Read that release's upgrade notes and deliberately change the requirement; for example, to adopt the `0.2.x` line:
+
+```sh
+composer require 'rsl/laravel-cognito:^0.2'
+```
+
+Likewise, adopting a future `1.x` line requires an explicit constraint change. Apply any documented application adapter/API changes and test them before deployment.
+
+If resolution fails, inspect the dependency conflict instead of assuming the newer version is compatible. For example:
+
+```sh
+composer prohibits rsl/laravel-cognito 0.1.1
+```
+
+Use the actual target version in this diagnostic. Any additional application dependency upgrades should be reviewed with the package update.
+
+## 3. Review application-owned integration files
+
+Composer updates the package in `vendor`; previously published configuration, views and migrations remain application-owned files.
+
+- Compare `config/cognito.php` with the target package's `vendor/rsl/laravel-cognito/config/cognito.php`. Merge new settings deliberately and preserve application-specific values, bindings and feature choices. Do not overwrite the existing configuration with `vendor:publish --force` as a routine update step.
+- If the application overrides package views under `resources/views/vendor/cognito`, compare its overrides with the target package's views and merge relevant fixes.
+- Review any changes to `UserResolver`, `AccessPolicy`, optional linking/admin contracts, middleware and route registration described in the target release. Preserve unrelated API authentication and local authorization policy.
+- Run schema migrations only when the target release actually requires them. Review and apply new additive migrations through the host application's normal deployment process; do not republish or rerun the original identity-table migration for every package update. Keep existing issuer/subject ownership mappings intact.
+
+A package update does not require recreating the Cognito pool, user identities or OAuth app client. Change AWS settings only when a release explicitly requires a separately reviewed configuration change.
+
+## 4. Test and refresh caches
+
+Run the consuming application's own test suite, including its resolver and access-policy tests. For an app using Laravel's test command:
+
+```sh
+php artisan test
+```
+
+Refresh configuration and route state using the application's normal deployment process:
+
+```sh
+php artisan config:clear
+php artisan config:cache
+php artisan route:clear
+php artisan view:clear
+```
+
+If the application uses route caching, rebuild it with `php artisan route:cache`. Restart or reload long-running application workers according to the host's deployment process so they load the new code and configuration.
+
+In staging, verify sign-in with an approved test account, denied access, intended redirects, identity ownership preservation and CSRF-protected POST logout. Confirm unrelated authentication routes continue to work. A successful Composer dependency installation alone does not verify a real hosted sign-in.
+
+## 5. Commit and deploy the selected version
+
+Commit the application's integration changes, `composer.json` and `composer.lock` together. In deployment, install from the committed lockfile:
+
+```sh
+composer install --no-dev --prefer-dist --optimize-autoloader
+```
+
+This reproduces the reviewed dependency versions. Use dependency-update commands in the reviewed upgrade branch; use `composer install` for deployment. Each consuming application has its own lockfile and can adopt a new package release on its own schedule.
+
+## Roll back an application update
+
+Restore the previous application revision together with its `composer.json` and `composer.lock`, run `composer install` and rebuild the application's caches. Keep application adapters and package code from the same reviewed revision.
+
+If the upgrade applied database changes, use the release's documented recovery plan and assess schema compatibility separately; changing the Composer version does not undo a migration. Preserve identity mappings and do not delete shared Cognito identities as part of rollback. Local database rollback also cannot undo an AWS write.
+
+## Earlier development installations
+
+For an application that used the package before the RSL package identity was introduced, replace its previous Composer requirement with `rsl/laravel-cognito` and update imports, manually registered providers and configured class names to the `RSL\LaravelCognito` namespace in the same change. No compatibility aliases are supplied for previous vendor namespaces. Keep the existing identity table and mappings; the branding change does not require a new identity migration.
+
+If the application currently uses a local Composer path repository, its development version override and working copy are not a published release. To move to tagged releases, replace that path-repository entry with the private VCS repository from the README, select the desired requirement, and review the resulting lockfile/source reference.
+
+Composer behavior is documented in [version constraints](https://getcomposer.org/doc/articles/versions.md) and [locked installs and updates](https://getcomposer.org/doc/01-basic-usage.md).

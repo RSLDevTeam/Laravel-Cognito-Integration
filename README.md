@@ -25,7 +25,7 @@ composer require 'rsl/laravel-cognito:^0.1'
 
 To pin an exact release, use `composer require 'rsl/laravel-cognito:0.1.0'`. The `^0.1` constraint allows releases from `0.1.0` up to, but not including, `0.2.0`. Commit the consuming application's `composer.lock`; deployment `composer install` installs the version recorded there. To deliberately adopt a newer allowed release, run `composer update rsl/laravel-cognito --with-dependencies`, test it, and commit the updated lockfile.
 
-See [versioning and releases](docs/RELEASING.md) for the release workflow, version policy, tag-based alternative and retry behavior. Composer reads versions from Git tags; the package intentionally has no hardcoded `version` field and does not need Packagist publication.
+For an existing installation, follow [upgrading an application](docs/UPGRADING.md), including exact pins, compatible updates, breaking releases, configuration review and rollback. See [versioning and releases](docs/RELEASING.md) for the maintainer release workflow, version policy, tag-based alternative and retry behavior. Composer reads versions from Git tags; the package intentionally has no hardcoded `version` field and does not need Packagist publication.
 
 Use Composer's own authentication storage for repository credentials, not committed URLs. For local development:
 

@@ -2,6 +2,8 @@
 
 The package supports independent Laravel applications using the same existing Cognito pool. Prefer a separate app client per application. Use the supported Laravel/PHP versions listed in the README; upgrade and test an older host application separately before installing.
 
+If the application already has this package installed, use the [upgrade guide](UPGRADING.md) to move between versions.
+
 ## Connect an application
 
 1. Install `rsl/laravel-cognito` from the private repository or the local path repository described in the README. Laravel auto-discovers `RSL\LaravelCognito\CognitoServiceProvider`.

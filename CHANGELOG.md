@@ -2,6 +2,8 @@
 
 ## Unreleased — 2026-12-02
 
+- Added an application upgrade guide covering pinned and compatible updates, breaking versions, configuration/views, deployment, rollback and earlier development installations.
+
 - Added a tested semantic-version release workflow, reusable compatibility CI, main-branch/version guards, and Composer tagged-release installation/update guidance.
 
 - Lowered the minimum to Laravel 12 / PHP 8.2 while retaining Laravel 13 support, with compatible development tools, baseline lockfiles and a framework/runtime CI matrix.

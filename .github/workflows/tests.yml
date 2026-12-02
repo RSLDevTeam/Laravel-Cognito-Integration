@@ -13,6 +13,16 @@ on:
 permissions:
   contents: read
 jobs:
+  checks:
+    name: Package checks
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every compatibility job to pass
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: test "$TEST_RESULT" = success
   test:
     runs-on: ubuntu-latest
     strategy:

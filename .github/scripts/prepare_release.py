@@ -31,6 +31,23 @@ def git(repository, *arguments):
 
 def prepare(repository, value, event, ref):
     repository = Path(repository)
+    automatic = event == "push" and ref == "refs/heads/main" and value == "auto"
+    sha = git(repository, "rev-parse", "HEAD")
+    tags = git(repository, "tag", "--list").splitlines()
+    if automatic:
+        stable = [existing for existing in tags if VERSION.fullmatch(existing)]
+        # Re-running a successful run must reuse its version, even if newer
+        # releases have since been published. Never tag the same commit twice.
+        matching = [existing for existing in stable if git(repository, "rev-parse", "refs/tags/" + existing + "^{commit}") == sha]
+        if matching:
+            value = max(matching, key=parse_version)
+            if not value.startswith("v"):
+                raise ReleaseError("The release commit already has a noncanonical stable tag; inspect it before publishing.")
+        elif stable:
+            major, minor, patch = max(parse_version(existing) for existing in stable)
+            value = f"{major}.{minor}.{patch + 1}"
+        else:
+            value = "0.1.0"
     version = parse_version(value)
     normalized = ".".join(str(part) for part in version)
     tag = "v" + normalized
@@ -38,7 +55,7 @@ def prepare(repository, value, event, ref):
         if ref != "refs/heads/main":
             raise ReleaseError("Start manual releases from the main branch.")
     elif event == "push":
-        if ref != "refs/tags/" + tag:
+        if not automatic and ref != "refs/tags/" + tag:
             raise ReleaseError("Pushed release tags must use the canonical vMAJOR.MINOR.PATCH format.")
     else:
         raise ReleaseError("Releases require workflow_dispatch or a version-tag push.")
@@ -49,16 +66,14 @@ def prepare(repository, value, event, ref):
     if "version" in metadata:
         raise ReleaseError("Remove composer.json's version field: Composer must derive the version from the Git tag.")
 
-    sha = git(repository, "rev-parse", "HEAD")
     try:
         git(repository, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main")
     except subprocess.CalledProcessError:
         raise ReleaseError("Release commits must belong to origin/main's history.") from None
 
-    tags = git(repository, "tag", "--list").splitlines()
     if event == "workflow_dispatch" and tag in tags:
         raise ReleaseError("That tag already exists. Release a new version instead of moving an existing tag.")
-    if event == "push":
+    if event == "push" and not automatic:
         try:
             tagged_sha = git(repository, "rev-parse", "refs/tags/" + tag + "^{commit}")
         except subprocess.CalledProcessError:
@@ -68,6 +83,8 @@ def prepare(repository, value, event, ref):
 
     for existing in tags:
         if event == "push" and existing == tag:
+            continue
+        if automatic and matching:
             continue
         if VERSION.fullmatch(existing) and parse_version(existing) >= version:
             raise ReleaseError("Release versions must be newer than every existing stable version tag.")

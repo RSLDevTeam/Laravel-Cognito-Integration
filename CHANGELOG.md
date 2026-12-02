@@ -2,6 +2,10 @@
 
 ## Unreleased — 2026-12-02
 
+- Added an opt-in local pre-push hook blocking direct updates to remote main branches, with per-clone installation instructions and local Git integration tests.
+
+- Added an importable pull-request-only main ruleset with required compatibility checks, and automatic patch releases after merged pull requests pass the release checks.
+
 - Clarified per-application GitHub repository setup, versioned/unversioned Composer installation, repository-access troubleshooting and matching environment placeholders.
 
 - Added an application upgrade guide covering pinned and compatible updates, breaking versions, configuration/views, deployment, rollback and earlier development installations.

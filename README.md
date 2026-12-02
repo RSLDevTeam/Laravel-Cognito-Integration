@@ -27,7 +27,7 @@ Repository setup is needed once per consuming application, and the installing ac
 
 To pin an exact release, use `composer require 'rsl/laravel-cognito:0.1.0'`. The `^0.1` constraint allows releases from `0.1.0` up to, but not including, `0.2.0`. Commit the consuming application's `composer.lock`; deployment `composer install` installs the version recorded there. To deliberately adopt a newer allowed release, run `composer update rsl/laravel-cognito --with-dependencies`, test it, and commit the updated lockfile.
 
-For an existing installation, follow [upgrading an application](docs/UPGRADING.md), including exact pins, compatible updates, breaking releases, configuration review and rollback. See [versioning and releases](docs/RELEASING.md) for the maintainer release workflow, version policy, tag-based alternative and retry behavior. Composer reads versions from Git tags; the package intentionally has no hardcoded `version` field and does not need Packagist publication.
+For an existing installation, follow [upgrading an application](docs/UPGRADING.md), including exact pins, compatible updates, breaking releases, configuration review and rollback. See [versioning and releases](docs/RELEASING.md) for main-branch protection setup, automatic releases after merged pull requests, explicit minor/major versions and retry behavior. Composer reads versions from Git tags; the package intentionally has no hardcoded `version` field and does not need Packagist publication.
 
 Use Composer's own authentication storage for repository credentials, not committed URLs. For local development:
 
@@ -165,6 +165,8 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 ## Example and adoption
 
 See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
+
+Each developer should [install the local pre-push hook](docs/RELEASING.md#local-protection-for-every-developer) in each clone to prevent accidental direct pushes to `main`. From the repository root, run `chmod +x .githooks/pre-push` and `git config --local core.hooksPath .githooks`, then push changes through feature branches and pull requests.
 
 ## Documentation used
 

@@ -1,12 +1,16 @@
 # Verification record — 2 December 2026
 
-## Broker compatibility fix — current local checks
+## Minimal configuration cleanup — current local checks
+
+The published config and base environment template now contain only seven connection settings. Advanced defaults load automatically and existing overrides remain supported. Integration tests verify login from minimal settings and partial nested overrides, including explicitly empty role lists. Example config/route caching and the independent smoke check passed; temporary caches were cleared afterwards.
+
+## Broker compatibility checks
 
 Broker mode now matches WordPress request fields: state is retained, and PKCE challenge/method/verifier are omitted. The inspected RSL broker requires its configured confidential-client secret without PKCE. Direct Cognito mode retains nonce and S256 PKCE. Seven new tests cover rejected-parameter omission, supported forced reauthentication, signed nonce-free callback and exact WordPress token fields/Basic client authentication, wrong/replayed state, strict-mode nonce and configuration changes during an in-flight attempt. Existing strict nonce and PKCE tests remain enabled. Additional tests cover verifier omission/preservation across configuration changes. Local tests do not perform a real broker login.
 
 ## Full package integration — local checks
 
-- **186 tests, 577 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
+- **188 tests, 591 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
 - Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state and direct-mode S256 PKCE/nonce, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state fails in both modes; missing nonce fails when requested; token exchange includes `code_verifier` only for PKCE-enabled attempts.
 - New integration tests use real SQLite tables, Spatie roles and Laravel hashing: configurable provisioning, stable subject links, email collision rejection, blocked-role case/whitespace/comma semantics, rejection before custom resolver/writes, managed-role removal, privileged-role preservation and transaction rollback.
 - Middleware tests distinguish local sessions from Cognito sessions, browser redirects from JSON 401s, and public route exceptions. First-account fallback redirect and a full signed callback are tested.
@@ -16,7 +20,7 @@ Broker mode now matches WordPress request fields: state is retained, and PKCE ch
 
 | Check | Result |
 | --- | --- |
-| Full package + example integration PHPUnit suite | Passed: 186 tests / 577 assertions |
+| Full package + example integration PHPUnit suite | Passed: 188 tests / 591 assertions |
 | Pint formatting | Passed |
 | PHPStan level 5, PHP 8.2 target, package + example | Passed, no baseline/suppressions |
 | Root and standalone example Composer validation | Both passed with `--strict` |

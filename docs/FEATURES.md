@@ -4,6 +4,12 @@ This remains a Composer package. It uses the host application's users, session g
 
 The source WordPress plugin was inspected in the neighbouring `WP-Cognito/wp-content/plugins/wp-cognito-sso` checkout: SSO, provisioning, settings, migration endpoints, profile/registration sync, password shortcode and update mechanism. Laravel replaces WordPress hooks with model/Spatie events, the shortcode with Blade/routes, REST authentication with middleware and plugin updates with Composer/deployment. Unsafe email-only account adoption and automatic email verification are deliberately replaced by explicit ownership policies.
 
+## Minimal installation
+
+The base package `.env.example` and published `config/cognito.php` contain only seven connection settings: region, pool ID, domain, client ID, client secret, callback URI and logout URI. Configure the host's resolver/access policy as before. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration.
+
+For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. Empty role-preservation lists replace the defaults rather than retaining privileged role names implicitly.
+
 ## Sign-in URL and security
 
 The browser is redirected to:

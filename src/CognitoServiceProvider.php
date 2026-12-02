@@ -4,6 +4,7 @@ namespace RSL\LaravelCognito;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -27,6 +28,12 @@ final class CognitoServiceProvider extends ServiceProvider
     {
         $this->app->scoped(SyncContext::class);
         $this->mergeConfigFrom(__DIR__.'/../config/cognito.php', 'cognito');
+        if (! ($this->app instanceof CachesConfiguration && $this->app->configurationIsCached())) {
+            $this->app['config']->set('cognito', $this->withDefaults(
+                require __DIR__.'/../config/defaults.php',
+                $this->app['config']->get('cognito', [])
+            ));
+        }
         $this->app->bindIf(ClockInterface::class, SystemClock::class);
         foreach ([UserResolver::class => 'user_resolver', AccessPolicy::class => 'access_policy', AdminAuthorization::class => 'admin.authorization'] as $contract => $key) {
             $this->app->bindIf($contract, function ($app) use ($key, $contract) {
@@ -48,6 +55,19 @@ final class CognitoServiceProvider extends ServiceProvider
 
             return new CognitoAdminService(new CognitoIdentityProviderClient(['region' => $settings->get('region'), 'version' => 'latest', 'http' => ['connect_timeout' => 3, 'timeout' => 10], 'retries' => 0]), $settings, $app->make(AdminAuthorization::class));
         });
+    }
+
+    /** Merge partial option groups without merging role/public-route lists by index. */
+    private function withDefaults(array $defaults, array $overrides): array
+    {
+        foreach ($overrides as $key => $value) {
+            if (is_array($value) && $value !== [] && isset($defaults[$key]) && is_array($defaults[$key]) && ! array_is_list($value) && ! array_is_list($defaults[$key])) {
+                $value = $this->withDefaults($defaults[$key], $value);
+            }
+            $defaults[$key] = $value;
+        }
+
+        return $defaults;
     }
 
     public function boot(): void

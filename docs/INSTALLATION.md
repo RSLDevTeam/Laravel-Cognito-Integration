@@ -35,7 +35,7 @@ Future `composer install` runs use the versions recorded in the application's lo
 php artisan vendor:publish --tag=cognito-config
 ```
 
-Use the package's complete [.env.example](../.env.example) as the reference for supported environment variables. After installation, the same file is available at `vendor/rsl/laravel-cognito/.env.example`. For the exact first-release template, see [v0.1.0/.env.example](https://github.com/RSLDevTeam/Laravel-Cognito-Integration/blob/v0.1.0/.env.example).
+Use the package's minimal [.env.example](../.env.example) for the seven connection values needed by another Laravel application. After installation, the same file is available at `vendor/rsl/laravel-cognito/.env.example`. For the exact first-release template, see [v0.1.0/.env.example](https://github.com/RSLDevTeam/Laravel-Cognito-Integration/blob/v0.1.0/.env.example).
 
 Add the required placeholder settings to the consuming application's `.env.example`:
 
@@ -47,11 +47,19 @@ COGNITO_CLIENT_ID=REPLACE
 COGNITO_CLIENT_SECRET=
 COGNITO_CALLBACK_URI=https://app.example.com/cognito/callback
 COGNITO_LOGOUT_URI=https://app.example.com/cognito/signed-out
-COGNITO_ALLOW_LOCAL_HTTP=false
-COGNITO_GUARD=web
 ```
 
-Put real deployment values in the application's private `.env` or secret configuration. A public OAuth app client leaves `COGNITO_CLIENT_SECRET` empty; a confidential client supplies its actual secret privately. `COGNITO_DOMAIN` is a hostname only. The callback and sign-out URLs must exactly match the app client's AWS allowlists. The full template also covers routes, sessions, HTTP timeouts, clock skew, JWKS caching and optional administration settings. Keep credentials out of committed `.env.example` files.
+Put real deployment values in the application's private `.env` or secret configuration. Broker mode uses the confidential client secret, supplied privately. Public clients are supported in direct Cognito mode with PKCE (`broker_compatibility=false`). `COGNITO_DOMAIN` is a hostname only. The callback and sign-out URLs must exactly match the app client's AWS allowlists. Routes, timeouts, JWKS and disabled optional features have internal defaults. The published config contains only these seven connection settings; add overrides only when needed. Existing advanced environment overrides remain supported, but are not required for installation. Session configuration belongs to the host Laravel application. Keep credentials out of committed `.env.example` files.
+
+The package loads advanced defaults automatically from `vendor/rsl/laravel-cognito/config/defaults.php`. Do not edit that vendor file. To customize an option, add only its key/group to your published `config/cognito.php`; nested defaults are preserved, while explicit lists (including empty lists) replace the default list:
+
+```php
+'first_login_redirect' => '/welcome',
+'blocked_roles' => ['student', 'parent'],
+'roles' => ['preserve' => ['admin']],
+```
+
+For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. Keep the existing host `UserResolver` and `AccessPolicy` bindings; configuration alone does not supply application-specific account policy.
 
 Continue with the [application integration guide](APPLICATION-INTEGRATION.md) to bind the application's user resolver/access policy, review its optional identity migration, configure sessions/locks and register login/logout UI. Installing the Composer package alone does not complete the host application's authentication setup. Refresh the configuration cache after setting real environment values as described in the README.
 

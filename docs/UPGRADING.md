@@ -24,6 +24,10 @@ Composer installs Spatie Laravel Permission when absent. Existing Spatie install
 
 Merge the new configuration keys from [FEATURES.md](FEATURES.md). `attempt_limit` defaults to five. Optional role mapping, migration, sync and password routes remain disabled. Existing `UserResolver` / `AccessPolicy` bindings continue to work; role blocking is enforced before every resolver. Choose the built-in Eloquent resolver explicitly to adopt its configurable provisioning and role mapping. Clear/rebuild config/routes, restart queue workers and test the host adapters before deployment.
 
+### Minimal configuration cleanup
+
+New installations publish a seven-key connection config and copy only seven environment values. Advanced defaults now load internally from `config/defaults.php`; existing published configs and advanced environment overrides continue to work. You may remove default-only entries from your host config, retaining intentional overrides and private secret references. Nested groups can specify just changed keys; explicit lists, including empty lists, replace their defaults. Do not overwrite an existing config or delete private credentials. Rebuild the host config cache after the upgrade. Optional features and host resolver/access-policy requirements are unchanged.
+
 ## 2. Choose the correct update command
 
 ### Existing compatible range, such as ^0.1

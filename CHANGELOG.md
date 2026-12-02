@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-rc.4 — minimal consuming-app configuration
+
+- Reduce the published config and base environment example to seven Cognito connection settings; remove host-session and optional tuning entries from the required setup.
+- Load advanced defaults internally, preserving existing advanced config/environment overrides and all optional features. Merge partial nested option groups without merging role/public-route lists by index.
+- Document minimal installation, host-owned sessions and optional overrides.
+
 ## 0.2.0-rc.3 — WordPress-compatible broker requests
 
 - Remove PKCE challenge/method from broker `/login` and verifier from `/oauth2/token`; retain session-bound random state and confidential-client Basic authentication.

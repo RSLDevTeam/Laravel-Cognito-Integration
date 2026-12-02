@@ -68,7 +68,7 @@ The package does not own your local model, table, roles, password policy, busine
 
 ## Configuration and routes
 
-Copy the required values from `.env.example` to the host. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
+Copy the seven connection values from `.env.example` to the host. The published `config/cognito.php` contains only those values. Internal `config/defaults.php` supplies advanced defaults automatically; add only needed overrides to the host’s `config/cognito.php`. Partial option groups inherit their missing defaults, and explicit lists replace their defaults. Existing advanced environment overrides still work, but none are required for basic installation. Host user-resolver/access-policy bindings and session setup still apply. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
 
 Default routes all use Laravel's `web` middleware:
 

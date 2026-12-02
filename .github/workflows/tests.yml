@@ -1,5 +1,15 @@
 name: package
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_call:
+    inputs:
+      ref:
+        description: 'Exact commit to check when called by the release workflow'
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 jobs:
@@ -18,6 +28,8 @@ jobs:
             laravel: '13.*'
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -31,6 +43,8 @@ jobs:
         run: |
           composer config --unset platform.php
           composer require --dev "laravel/framework:${{ matrix.laravel }}" 'orchestra/testbench:^11.3' --with-all-dependencies --no-interaction --prefer-dist
+      - name: Test release version validation
+        run: python3 -m unittest discover -s .github/scripts/tests -v
       - run: composer validate --strict
       - run: composer check
       - run: composer analyse

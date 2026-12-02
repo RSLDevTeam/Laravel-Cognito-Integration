@@ -53,3 +53,12 @@ Lock/cache tests use file storage; database tests use SQLite. Redis, database-ba
 - A Composer version tag when the owner chooses a versioned release; the source repository is already configured.
 
 **Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, host authentication switch, host migration, password migration, remote Composer registry publication. Remote CI results have not been verified. The example's temporary database checks never touched a host application's database.
+
+## Release automation checks — 2 December 2026
+
+- **13 release-validator tests passed**, using actual isolated Git histories. Cases cover stable/numeric semantic versions, duplicate/older tags, manual main-branch restrictions, main ancestry, annotated tag targets, package identity, tag-derived Composer versions and safe GitHub output writing.
+- **actionlint 1.7.12 passed** for the reusable compatibility workflow and new release workflow. The validator binary was downloaded from its official release and SHA-256 checked.
+- A real Composer integration check in an isolated temporary clone installed the exact local tag `v0.1.0`. After adding local `v0.1.1`, `composer install` preserved the consuming application's locked `0.1.0`; an explicit update to `^0.1` selected `0.1.1`.
+- The local release-preparation command validated a candidate `v0.1.0` against `main` without creating a real project tag. Root Composer validation and diff whitespace checks passed. Authentication code/dependencies were unchanged by this workflow-only update, so its previously passing compatibility suite was not repeated locally.
+
+No real release tag or GitHub release was created as part of these checks, and remote release publication has not been exercised. The manual GitHub release workflow remains the maintainer's entry point for selecting and publishing the first version. Its tests are pinned to the exact validated commit, and it uses the built-in GitHub token rather than a separate personal access token.

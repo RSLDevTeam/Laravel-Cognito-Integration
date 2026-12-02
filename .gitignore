@@ -8,3 +8,7 @@
 /examples/laravel-app/bootstrap/cache/*.php
 
 /.phpstan-cache/
+
+# Local release-workflow validation caches.
+/.github/scripts/**/__pycache__/
+/.github/scripts/__pycache__/

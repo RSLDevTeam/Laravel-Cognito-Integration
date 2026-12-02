@@ -1,6 +1,6 @@
 # RSL Laravel Cognito Integration
 
-Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Current release: 0.1.0. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Composer release versions are supplied by Git tags. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
 
 ## RSL self-hosted sign-in
 
@@ -16,12 +16,16 @@ The full test suite is run against the lower baseline and Laravel 13 separately.
 
 ## Install privately
 
-The source repository is `RSLDevTeam/Laravel-Cognito-Integration`. After the owner tags the reviewed code `0.1.0`, configure a consuming app:
+The source repository is `RSLDevTeam/Laravel-Cognito-Integration`. Create the first tagged release using **Actions → Release Composer package → Run workflow**, select `main`, and enter `0.1.0`. After the workflow succeeds, configure a consuming app:
 
 ```sh
 composer config repositories.cognito vcs 'git@github.com:RSLDevTeam/Laravel-Cognito-Integration.git'
 composer require 'rsl/laravel-cognito:^0.1'
 ```
+
+To pin an exact release, use `composer require 'rsl/laravel-cognito:0.1.0'`. The `^0.1` constraint allows releases from `0.1.0` up to, but not including, `0.2.0`. Commit the consuming application's `composer.lock`; deployment `composer install` installs the version recorded there. To deliberately adopt a newer allowed release, run `composer update rsl/laravel-cognito --with-dependencies`, test it, and commit the updated lockfile.
+
+See [versioning and releases](docs/RELEASING.md) for the release workflow, version policy, tag-based alternative and retry behavior. Composer reads versions from Git tags; the package intentionally has no hardcoded `version` field and does not need Packagist publication.
 
 Use Composer's own authentication storage for repository credentials, not committed URLs. For local development:
 

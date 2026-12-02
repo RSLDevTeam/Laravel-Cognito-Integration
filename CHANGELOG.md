@@ -2,12 +2,14 @@
 
 ## Unreleased — 2026-12-02
 
+- Added a tested semantic-version release workflow, reusable compatibility CI, main-branch/version guards, and Composer tagged-release installation/update guidance.
+
 - Lowered the minimum to Laravel 12 / PHP 8.2 while retaining Laravel 13 support, with compatible development tools, baseline lockfiles and a framework/runtime CI matrix.
 
 - Renamed the Composer package to `rsl/laravel-cognito` and its PHP namespace to `RSL\LaravelCognito`. Update consuming imports, bindings and Composer requirements together.
 - Generalized installation, integration guidance and examples for Laravel applications using RSL self-hosted Cognito sign-in.
 
-## 0.1.0 — 2026-12-01
+## Initial implementation — 2026-12-01 (unreleased)
 
 - Initial private Laravel 13 / PHP 8.5 package and standalone Eloquent example.
 - Authorization-code login with server-side state/nonce/PKCE, session locking and one-time callback consumption.

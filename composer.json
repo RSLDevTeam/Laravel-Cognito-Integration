@@ -1,6 +1,6 @@
 {
-    "name": "guestlist/laravel-cognito",
-    "description": "Private Laravel session authentication against an existing Amazon Cognito user pool.",
+    "name": "rsl/laravel-cognito",
+    "description": "Reusable Laravel session authentication for applications integrating with RSL self-hosted Cognito sign-in.",
     "type": "library",
     "license": "proprietary",
     "require": {
@@ -24,19 +24,19 @@
     },
     "autoload": {
         "psr-4": {
-            "Guestlist\\LaravelCognito\\": "src/"
+            "RSL\\LaravelCognito\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Guestlist\\LaravelCognito\\Tests\\": "tests/",
+            "RSL\\LaravelCognito\\Tests\\": "tests/",
             "Example\\": "examples/laravel-app/app/"
         }
     },
     "extra": {
         "laravel": {
             "providers": [
-                "Guestlist\\LaravelCognito\\CognitoServiceProvider"
+                "RSL\\LaravelCognito\\CognitoServiceProvider"
             ]
         }
     },

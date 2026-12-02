@@ -1,8 +1,8 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Data;
+namespace RSL\LaravelCognito\Data;
 
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final readonly class RemoteUser
 {

@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Data;
+namespace RSL\LaravelCognito\Data;
 
 final readonly class LoginAttempt
 {

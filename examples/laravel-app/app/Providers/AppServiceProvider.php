@@ -5,10 +5,10 @@ namespace Example\Providers;
 use Example\Auth\AuthenticatedAccountLinker;
 use Example\Auth\EloquentUserResolver;
 use Example\Auth\LocalAccessPolicy;
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Contracts\AccountLinker;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
 use Illuminate\Support\ServiceProvider;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Contracts\AccountLinker;
+use RSL\LaravelCognito\Contracts\UserResolver;
 
 final class AppServiceProvider extends ServiceProvider
 {

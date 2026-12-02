@@ -1,11 +1,11 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
 use Firebase\JWT\JWT;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class IdTokenVerifier
 {

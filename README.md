@@ -1,18 +1,22 @@
-# guestlist/laravel-cognito
+# RSL Laravel Cognito Integration
 
-Private Composer package for Laravel session login against an **existing** Amazon Cognito pool. Current release: 0.1.0. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Current release: 0.1.0. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+
+## RSL self-hosted sign-in
+
+The RSL sign-in interface may be self-hosted; user-pool identity and token signing remain in Amazon Cognito. Configure the trusted OAuth hostname that serves the authorization, token and logout endpoints required by this package. A standalone sign-in UI must integrate with that authorization-code flow; its webpage URL alone is not an OAuth endpoint. No RSL deployment hostname or credentials are assumed or bundled.
 
 ## Validated versions
 
-The latest stable versions resolved on 1 December 2026 are PHP 8.6.0, Laravel 13.44.1, AWS SDK 3.410.0, firebase/php-jwt 7.2.2, Orchestra Testbench 11.3.0 and PHPUnit 13.4.8. The user's latest-version request supersedes the source's Laravel 12 / PHP 8.2 target. Validated runtimes are PHP 8.5.12 and 8.6.0. The package requires PHP `^8.5` and Laravel 13; Laravel 12 and older PHP runtimes are not claimed or tested. Composer lockfiles preserve the exact tested graph; use `composer update` and run checks when upgrading. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+The latest stable versions resolved on 1 December 2026 are PHP 8.6.0, Laravel 13.44.1, AWS SDK 3.410.0, firebase/php-jwt 7.2.2, Orchestra Testbench 11.3.0 and PHPUnit 13.4.8. Validated runtimes are PHP 8.5.12 and 8.6.0. The package requires PHP `^8.5` and Laravel 13; Laravel 12 and older PHP runtimes are not claimed or tested. Composer lockfiles preserve the exact tested graph; use `composer update` and run checks when upgrading. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
 
 ## Install privately
 
-Nothing has been published. After the owner creates a private Git repository and tags its reviewed code `0.1.0`, configure a consuming app:
+The source repository is `RSLDevTeam/Laravel-Cognito-Integration`. After the owner tags the reviewed code `0.1.0`, configure a consuming app:
 
 ```sh
-composer config repositories.cognito vcs 'https://YOUR-PRIVATE-GIT-HOST/YOUR-ORG/laravel-cognito.git'
-composer require 'guestlist/laravel-cognito:^0.1'
+composer config repositories.cognito vcs 'git@github.com:RSLDevTeam/Laravel-Cognito-Integration.git'
+composer require 'rsl/laravel-cognito:^0.1'
 ```
 
 Use Composer's own authentication storage for repository credentials, not committed URLs. For local development:
@@ -24,10 +28,10 @@ composer config repositories.cognito path '/absolute/path/to/Laravel Cognito'
 Before requiring the untagged local package, set the path repository's version explicitly in the **host** `composer.json`:
 
 ```json
-{"repositories":[{"type":"path","url":"/absolute/path/to/Laravel Cognito","options":{"symlink":true,"versions":{"guestlist/laravel-cognito":"0.1.0"}}}]}
+{"repositories":[{"type":"path","url":"/absolute/path/to/Laravel Cognito","options":{"symlink":true,"versions":{"rsl/laravel-cognito":"0.1.0"}}}]}
 ```
 
-Then run `composer require 'guestlist/laravel-cognito:^0.1'`. The complete example already includes this path/version setup. Laravel discovers `CognitoServiceProvider` automatically. Manual registration is also supported if discovery is disabled.
+Then run `composer require 'rsl/laravel-cognito:^0.1'`. The complete example already includes this path/version setup. Laravel discovers `CognitoServiceProvider` automatically. Manual registration is also supported if discovery is disabled.
 
 ```sh
 php artisan vendor:publish --tag=cognito-config
@@ -42,15 +46,15 @@ Publishing the migration does **not** run it. Review its user table/key type and
 Bind both contracts in your application's service provider `register()` method:
 
 ```php
-$this->app->bind(\Guestlist\LaravelCognito\Contracts\UserResolver::class, \App\Auth\CognitoUserResolver::class);
-$this->app->bind(\Guestlist\LaravelCognito\Contracts\AccessPolicy::class, \App\Auth\CognitoAccessPolicy::class);
+$this->app->bind(\RSL\LaravelCognito\Contracts\UserResolver::class, \App\Auth\CognitoUserResolver::class);
+$this->app->bind(\RSL\LaravelCognito\Contracts\AccessPolicy::class, \App\Auth\CognitoAccessPolicy::class);
 ```
 
 The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. A missing binding throws a clear `CognitoException` when resolved; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
 
 `UserResolver::resolve(VerifiedIdentity): Authenticatable` owns provisioning and identity linking. `AccessPolicy::allows(Authenticatable, VerifiedIdentity): bool` owns application access. `VerifiedIdentity` is readonly: `issuer`, `subject`, optional Cognito `username`, `email`, nullable boolean `emailVerified`, `name`, `givenName`, `familyName`, and `hasClaim()` / `claim()`. `false` is distinct from an absent verification claim. Other verified claims are available by value; nonce and OAuth token fields are excluded. Do not construct this object from unverified browser data.
 
-The package does not own your local model, table, roles, password policy, franchises or API authentication. It emits no token-bearing login events and retains no OAuth token after verification.
+The package does not own your local model, table, roles, password policy, business relationships or API authentication. It emits no token-bearing login events and retains no OAuth token after verification.
 
 ## Configuration and routes
 
@@ -119,7 +123,7 @@ An existing email collision fails with an account-linking error; a verified emai
 
 The example contains no password login, registration or reset routes. Its random unusable local password is created once solely for schema compatibility. In a mixed-auth host, explicitly deny password authentication and password reset for identities linked to Cognito so resets cannot create an unintended second path.
 
-`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No legacy Guestlist claim is inherited. Never allow the OAuth app client to write a claim used for authorization. Spatie can be a host adapter after its own install/setup; it is not a dependency here.
+`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. Spatie can be a host adapter after its own install/setup; it is not a dependency here.
 
 ## Administration API
 
@@ -150,7 +154,7 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 
 ## Example and adoption
 
-See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [Guestlist adoption](docs/GUESTLIST-ADOPTION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI tests the declared PHP 8.5 and 8.6 / Laravel 13 combinations; other combinations are not claimed.
+See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI tests the declared PHP 8.5 and 8.6 / Laravel 13 combinations; other combinations are not claimed.
 
 ## Documentation used
 

@@ -3,13 +3,13 @@
 namespace Example\Auth;
 
 use Example\Models\User;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class EloquentUserResolver implements UserResolver
 {

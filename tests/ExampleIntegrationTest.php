@@ -1,18 +1,18 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
 use Example\Auth\AllowlistedRoleMapper;
 use Example\Auth\AuthenticatedAccountLinker;
 use Example\Auth\LocalAccessPolicy;
 use Example\Models\User;
 use Example\Providers\AppServiceProvider;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class ExampleIntegrationTest extends TestCase
 {
@@ -148,7 +148,7 @@ final class ExampleIntegrationTest extends TestCase
         $map = ['editor' => 'local_editor'];
         $this->assertSame(['local_editor'], $mapper->mappedRoles($this->identity(['custom:my_app_role' => 'editor']), 'custom:my_app_role', $map));
         $this->assertSame([], $mapper->mappedRoles($this->identity(['custom:my_app_role' => 'unknown']), 'custom:my_app_role', $map));
-        $this->assertSame([], $mapper->mappedRoles($this->identity(['custom:guestlist_role' => 'editor']), 'custom:my_app_role', $map));
+        $this->assertSame([], $mapper->mappedRoles($this->identity(['custom:other_app_role' => 'editor']), 'custom:my_app_role', $map));
         Http::assertNothingSent();
     }
 

@@ -1,13 +1,13 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
 use Firebase\JWT\JWT;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
-use Guestlist\LaravelCognito\Services\IdTokenVerifier;
-use Guestlist\LaravelCognito\Services\JwksProvider;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\IdTokenVerifier;
+use RSL\LaravelCognito\Services\JwksProvider;
 
 final class VerifierTest extends TestCase
 {

@@ -1,13 +1,13 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
 use Firebase\JWT\JWT;
-use Guestlist\LaravelCognito\CognitoServiceProvider;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\CognitoServiceProvider;
 
 abstract class TestCase extends \Orchestra\Testbench\TestCase
 {

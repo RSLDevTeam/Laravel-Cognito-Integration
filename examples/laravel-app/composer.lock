@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "35b523e89d82b2fd5ebce2951bc62f03",
+    "content-hash": "f56addc527f080e4a6b8b234ab441b21",
     "packages": [
         {
             "name": "aws/aws-crt-php",
@@ -880,75 +880,6 @@
             ],
             "time": "2026-08-24T09:06:52+00:00",
             "published-time": "2026-08-24T09:07:57+00:00"
-        },
-        {
-            "name": "guestlist/laravel-cognito",
-            "version": "0.1.0",
-            "dist": {
-                "type": "path",
-                "url": "../..",
-                "reference": "0a879d2496f83be0c39d4451174b954eb4c0f973"
-            },
-            "require": {
-                "aws/aws-sdk-php": "^3.410",
-                "ext-openssl": "*",
-                "firebase/php-jwt": "^7.2.2",
-                "illuminate/auth": "^13.0",
-                "illuminate/cache": "^13.0",
-                "illuminate/http": "^13.0",
-                "illuminate/routing": "^13.0",
-                "illuminate/session": "^13.0",
-                "illuminate/support": "^13.0",
-                "php": "^8.5",
-                "psr/clock": "^1.0"
-            },
-            "require-dev": {
-                "laravel/pint": "^1.32",
-                "orchestra/testbench": "^11.3",
-                "phpstan/phpstan": "^2.2",
-                "phpunit/phpunit": "^13.0"
-            },
-            "type": "library",
-            "extra": {
-                "laravel": {
-                    "providers": [
-                        "Guestlist\\LaravelCognito\\CognitoServiceProvider"
-                    ]
-                }
-            },
-            "autoload": {
-                "psr-4": {
-                    "Guestlist\\LaravelCognito\\": "src/"
-                }
-            },
-            "autoload-dev": {
-                "psr-4": {
-                    "Guestlist\\LaravelCognito\\Tests\\": "tests/",
-                    "Example\\": "examples/laravel-app/app/"
-                }
-            },
-            "scripts": {
-                "test": [
-                    "phpunit"
-                ],
-                "format": [
-                    "pint"
-                ],
-                "check": [
-                    "pint --test"
-                ],
-                "analyse": [
-                    "phpstan analyse --no-progress --debug"
-                ]
-            },
-            "license": [
-                "proprietary"
-            ],
-            "description": "Private Laravel session authentication against an existing Amazon Cognito user pool.",
-            "transport-options": {
-                "symlink": true,
-                "relative": true
-            }
         },
         {
             "name": "guzzlehttp/guzzle",
@@ -3467,6 +3398,75 @@
             },
             "time": "2026-11-14T23:23:20+00:00",
             "published-time": "2026-11-14T23:35:39+00:00"
+        },
+        {
+            "name": "rsl/laravel-cognito",
+            "version": "0.1.0",
+            "dist": {
+                "type": "path",
+                "url": "../..",
+                "reference": "ee23ed5e00d31899857cebfeb3d9c86daa479ed7"
+            },
+            "require": {
+                "aws/aws-sdk-php": "^3.410",
+                "ext-openssl": "*",
+                "firebase/php-jwt": "^7.2.2",
+                "illuminate/auth": "^13.0",
+                "illuminate/cache": "^13.0",
+                "illuminate/http": "^13.0",
+                "illuminate/routing": "^13.0",
+                "illuminate/session": "^13.0",
+                "illuminate/support": "^13.0",
+                "php": "^8.5",
+                "psr/clock": "^1.0"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.32",
+                "orchestra/testbench": "^11.3",
+                "phpstan/phpstan": "^2.2",
+                "phpunit/phpunit": "^13.0"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "providers": [
+                        "RSL\\LaravelCognito\\CognitoServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "RSL\\LaravelCognito\\": "src/"
+                }
+            },
+            "autoload-dev": {
+                "psr-4": {
+                    "RSL\\LaravelCognito\\Tests\\": "tests/",
+                    "Example\\": "examples/laravel-app/app/"
+                }
+            },
+            "scripts": {
+                "test": [
+                    "phpunit"
+                ],
+                "format": [
+                    "pint"
+                ],
+                "check": [
+                    "pint --test"
+                ],
+                "analyse": [
+                    "phpstan analyse --no-progress --debug"
+                ]
+            },
+            "license": [
+                "proprietary"
+            ],
+            "description": "Reusable Laravel session authentication for applications integrating with RSL self-hosted Cognito sign-in.",
+            "transport-options": {
+                "symlink": true,
+                "relative": true
+            }
         },
         {
             "name": "symfony/clock",

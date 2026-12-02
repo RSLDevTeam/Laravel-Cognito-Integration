@@ -1,5 +1,5 @@
 {
-    "name": "guestlist/cognito-example",
+    "name": "rsl/cognito-example",
     "type": "project",
     "license": "proprietary",
     "repositories": [
@@ -9,7 +9,7 @@
             "options": {
                 "symlink": true,
                 "versions": {
-                    "guestlist/laravel-cognito": "0.1.0"
+                    "rsl/laravel-cognito": "0.1.0"
                 }
             }
         }
@@ -17,7 +17,7 @@
     "require": {
         "php": "^8.5",
         "laravel/framework": "^13.44",
-        "guestlist/laravel-cognito": "^0.1"
+        "rsl/laravel-cognito": "^0.1"
     },
     "autoload": {
         "psr-4": {
@@ -34,5 +34,5 @@
         "allow-plugins": false,
         "sort-packages": true
     },
-    "description": "Standalone Laravel integration example for the private Cognito package."
+    "description": "Standalone Laravel application demonstrating the reusable RSL Cognito integration."
 }

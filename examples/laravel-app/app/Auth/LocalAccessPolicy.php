@@ -3,9 +3,9 @@
 namespace Example\Auth;
 
 use Example\Models\User;
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
 use Illuminate\Contracts\Auth\Authenticatable;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
 
 final class LocalAccessPolicy implements AccessPolicy
 {

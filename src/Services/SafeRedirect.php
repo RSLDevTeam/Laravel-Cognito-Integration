@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
 final class SafeRedirect
 {

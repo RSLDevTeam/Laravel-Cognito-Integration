@@ -1,17 +1,17 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Aws\Command;
 use Aws\Exception\AwsException;
 use Aws\MockHandler;
 use Aws\Result;
-use Guestlist\LaravelCognito\Contracts\AdminAuthorization;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
-use Guestlist\LaravelCognito\Services\CognitoAdminService;
-use Guestlist\LaravelCognito\Services\Settings;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RSL\LaravelCognito\Contracts\AdminAuthorization;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\CognitoAdminService;
+use RSL\LaravelCognito\Services\Settings;
 
 final class AdminTest extends TestCase
 {
@@ -165,7 +165,7 @@ final class AdminTest extends TestCase
     {
         config(['cognito.admin.features.update' => true, 'cognito.admin.update_attributes' => ['name', 'email_verified']]);
         $service = $this->service([]);
-        foreach ([['email_verified' => 'true'], ['custom:guestlist_role' => 'administrator'], ['name' => true]] as $attributes) {
+        foreach ([['email_verified' => 'true'], ['custom:other_app_role' => 'administrator'], ['name' => true]] as $attributes) {
             try {
                 $service->update('remote', $attributes);
                 $this->fail();

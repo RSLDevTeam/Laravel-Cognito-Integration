@@ -1,13 +1,13 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
 use Firebase\JWT\JWK;
 use Firebase\JWT\Key;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Cache\LockProvider;
 use Illuminate\Http\Client\Factory;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class JwksProvider
 {

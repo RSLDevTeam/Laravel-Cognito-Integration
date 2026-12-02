@@ -2,7 +2,7 @@
 
 namespace Example\Auth;
 
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
 
 /** Optional, pure mapping. The example does NOT invoke this at login or persist roles. */
 final class AllowlistedRoleMapper

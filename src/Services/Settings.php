@@ -1,9 +1,9 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Contracts\Config\Repository;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class Settings
 {

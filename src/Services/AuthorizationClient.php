@@ -1,10 +1,10 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
-use Guestlist\LaravelCognito\Data\LoginAttempt;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Http\Client\Factory;
+use RSL\LaravelCognito\Data\LoginAttempt;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class AuthorizationClient
 {

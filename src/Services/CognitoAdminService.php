@@ -1,12 +1,12 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Aws\Exception\AwsException;
-use Guestlist\LaravelCognito\Contracts\AdminAuthorization;
-use Guestlist\LaravelCognito\Data\RemoteUser;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Contracts\AdminAuthorization;
+use RSL\LaravelCognito\Data\RemoteUser;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class CognitoAdminService
 {

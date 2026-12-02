@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Contracts;
+namespace RSL\LaravelCognito\Contracts;
 
 interface AdminAuthorization
 {

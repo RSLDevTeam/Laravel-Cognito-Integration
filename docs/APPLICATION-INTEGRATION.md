@@ -1,0 +1,41 @@
+# Integrate RSL Cognito with a Laravel application
+
+The package supports independent Laravel applications using the same existing Cognito pool. Prefer a separate app client per application. Use the supported Laravel/PHP versions listed in the README; upgrade and test an older host application separately before installing.
+
+## Connect an application
+
+1. Install `rsl/laravel-cognito` from the private repository or the local path repository described in the README. Laravel auto-discovers `RSL\LaravelCognito\CognitoServiceProvider`.
+2. Publish `cognito-config` and configure this app's region, pool ID, trusted OAuth domain, client ID, optional secret, exact callback URI and sign-out URI. RSL's self-hosted sign-in interface must participate in the supported OAuth authorization-code flow. The package does not create or host the sign-in UI.
+3. Add this app's callback and sign-out URLs to its Cognito app-client allowlists. Preserve other applications' entries. Enable authorization-code grant, `openid email profile`, and only the readable/writable attributes this application needs. User-writable claims must never grant application privileges.
+4. Bind `RSL\LaravelCognito\Contracts\UserResolver` and `RSL\LaravelCognito\Contracts\AccessPolicy` to application-owned implementations. The complete example contains ordinary Eloquent adapters; replace their model/schema assumptions with your application's requirements. Keep tenancy, subscriptions, account status and roles in the host.
+5. Use the configured Laravel session guard for browser authentication. Preserve any independent API guards, JWT/token systems and endpoints. Do not switch API authentication to a session guard accidentally.
+6. Register a login link and the CSRF-protected POST logout form. Default package routes use the `cognito.` name prefix. Alias the host's named `login` route or configure its guest redirect if necessary. Remove legacy GET logout routes and decode-only token authentication when deliberately adopting the package.
+7. Configure server-side sessions and shared lock-capable storage. Block all host session writers, use independent application keys and cookies, enforce production HTTPS, and rebuild configuration/route caches. See the main README for the complete session-lock settings.
+
+## Review the additive identity migration
+
+Publish `cognito-migrations` without running it automatically. Review it against the actual host database and user key before applying it separately in staging, then through the application's normal production deployment process.
+
+The supplied migration assumes `users.id` is an unsigned bigint. Hosts using UUID/ULID keys or another users table must adapt the foreign key before applying it; for example use `foreignUuid('user_id')->constrained('members', 'id')->restrictOnDelete()` for a compatible UUID-backed members table. Use case-sensitive/binary comparison for issuer and subject. Keep the unique issuer+subject constraint and restrictive foreign key. Never apply the standalone example's users-table migration to an existing application.
+
+Store immutable issuer+subject separately from mutable email/display username. Multiple identities may belong to one local user, but each identity has exactly one owner. Keep identity tombstones for deleted accounts; never silently assign a previously owned identity to a new account.
+
+## Existing accounts and account linking
+
+Prepare an audited mapping report of existing local accounts to immutable Cognito subject, issuer and remote Username. Email/username matches are candidates for review, not proof of ownership. Resolve ambiguous matches, deleted users and account collisions explicitly. Do not reset passwords or change shared remote attributes while preparing the mapping.
+
+Insert mappings only after authenticated ownership or a deliberate administrative decision, with database uniqueness constraints and transactions. The optional `AccountLinker` contract separates linking from normal login. The example linker requires the local owner to be authenticated and a fresh verified Cognito identity from a dedicated ownership flow; it refuses reassignment. No public linking endpoint is exposed.
+
+Provision only fields required by the host schema. Preserve existing password hashes; create an unusable random local password only on initial provisioning if the schema requires one. Track `last_login_at` only if the host supports that field. Block disabled/deleted accounts before session authentication, and do not let password-login or reset routes provide a second login path for Cognito-only accounts.
+
+## Authorization and optional administration
+
+Implement app-specific access decisions before `Auth::login` and retain appropriate authorization middleware for subsequent requests. Do not inherit another application's custom role claims. An optional role adapter requires an explicit app-specific claim, allowlist and update/removal policy. Local user removal must never delete the shared Cognito identity.
+
+Administration is separate from login and disabled by default. Explicitly enable each needed feature, configure attribute allowlists, provide host authorization/auditing and use scoped IAM permissions. Existing-account lookup/linking must not reset a password or update shared attributes incidentally. Global identity deletion affects every application using the pool.
+
+AWS writes and local database transactions are not atomic. Inspect remote immutable identity state after partial failures and reconcile deliberately; a local rollback cannot undo a remote write. Preserve mappings when rolling back an application release, and never restore unsafe decode-only authentication as a rollback strategy.
+
+## Stage before rollout
+
+Test sign-in and denial, expiry and replay, account collisions, local access rejection, intended navigation, session regeneration and POST logout with an approved test account. Confirm that unrelated API authentication and other applications' pool configuration continue to work. Hosted login requires real external configuration and has not been tested by the local package suite.

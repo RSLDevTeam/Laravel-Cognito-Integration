@@ -1,9 +1,9 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Contracts;
+namespace RSL\LaravelCognito\Contracts;
 
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
 use Illuminate\Contracts\Auth\Authenticatable;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
 
 interface AccessPolicy
 {

@@ -1,6 +1,6 @@
 # Standalone Laravel 13 example
 
-This is an independent minimal Laravel application, not a patch to Guestlist. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.5 or 8.6 with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
+This is an independent minimal Laravel application demonstrating the RSL Cognito integration. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.5 or 8.6 with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
 
 From this directory:
 

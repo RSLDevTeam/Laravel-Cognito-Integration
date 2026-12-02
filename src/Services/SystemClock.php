@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
 use Psr\Clock\ClockInterface;
 

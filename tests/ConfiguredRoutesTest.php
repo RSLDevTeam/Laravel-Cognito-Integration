@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
 final class ConfiguredRoutesTest extends TestCase
 {

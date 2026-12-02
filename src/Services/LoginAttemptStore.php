@@ -1,11 +1,11 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Services;
+namespace RSL\LaravelCognito\Services;
 
-use Guestlist\LaravelCognito\Data\LoginAttempt;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
 use Illuminate\Contracts\Session\Session;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\Data\LoginAttempt;
+use RSL\LaravelCognito\Exceptions\CognitoException;
 
 /** All callers must hold the Laravel session lock across read, mutation and save. */
 final class LoginAttemptStore

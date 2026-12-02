@@ -1,9 +1,9 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
-use Guestlist\LaravelCognito\Http\Controllers\AuthenticationController;
 use Illuminate\Support\Facades\Route;
+use RSL\LaravelCognito\Http\Controllers\AuthenticationController;
 
 final class RoutesDisabledTest extends TestCase
 {

@@ -1,17 +1,17 @@
 <?php
 
-namespace Guestlist\LaravelCognito;
+namespace RSL\LaravelCognito;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Contracts\AdminAuthorization;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
-use Guestlist\LaravelCognito\Services\CognitoAdminService;
-use Guestlist\LaravelCognito\Services\Settings;
-use Guestlist\LaravelCognito\Services\SystemClock;
 use Illuminate\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Contracts\AdminAuthorization;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\CognitoAdminService;
+use RSL\LaravelCognito\Services\Settings;
+use RSL\LaravelCognito\Services\SystemClock;
 
 final class CognitoServiceProvider extends ServiceProvider
 {

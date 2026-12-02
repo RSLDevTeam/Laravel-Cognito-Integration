@@ -1,16 +1,16 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
-use Guestlist\LaravelCognito\Services\CognitoAdminService;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Foundation\Auth\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ServiceProvider;
 use PHPUnit\Framework\Attributes\DataProvider;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Services\CognitoAdminService;
 
 final class AuthenticationTest extends TestCase
 {

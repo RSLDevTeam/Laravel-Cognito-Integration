@@ -1,12 +1,7 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Tests;
+namespace RSL\LaravelCognito\Tests;
 
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
-use Guestlist\LaravelCognito\Services\AuthorizationClient;
-use Guestlist\LaravelCognito\Services\LoginAttemptStore;
-use Guestlist\LaravelCognito\Services\SafeRedirect;
-use Guestlist\LaravelCognito\Services\Settings;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Session\FileSessionHandler;
@@ -14,6 +9,11 @@ use Illuminate\Session\Store;
 use Illuminate\Support\Facades\Http;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Clock\ClockInterface;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\AuthorizationClient;
+use RSL\LaravelCognito\Services\LoginAttemptStore;
+use RSL\LaravelCognito\Services\SafeRedirect;
+use RSL\LaravelCognito\Services\Settings;
 
 final class ProtocolTest extends TestCase
 {

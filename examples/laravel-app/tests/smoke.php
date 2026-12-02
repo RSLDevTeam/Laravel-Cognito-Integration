@@ -1,14 +1,14 @@
 <?php
 
 use Example\Models\User;
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Data\VerifiedIdentity;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Data\VerifiedIdentity;
 
 // Independent smoke test using this example's own Composer installation and bootstrap.
 require __DIR__.'/../vendor/autoload.php';

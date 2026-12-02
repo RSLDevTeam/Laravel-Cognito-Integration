@@ -37,4 +37,8 @@ PHPStan is run in sequential debug mode because its usual worker coordination op
 - Optional administration only: explicit host permissions/auditing, chosen feature switches/attribute allowlists and scoped IAM credentials/role.
 - A private Git repository and version tag only when the owner chooses to distribute the package remotely.
 
-**Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, Guestlist authentication switch, Guestlist migration, password migration, remote package publication or remote CI execution. The example's temporary database checks never touched a host application's database.
+**Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, host authentication switch, host migration, password migration, remote package publication or remote CI execution. The example's temporary database checks never touched a host application's database.
+
+## RSL rename verification — 2 December 2026
+
+The package identity is now `rsl/laravel-cognito`, with the `RSL\LaravelCognito` namespace. The root and standalone example Composer lockfiles/autoloaders were regenerated. The complete suite passed again on PHP 8.5.12 and 8.6.0 (138 tests, 360 assertions on each), along with the independent example smoke check, Composer validation, formatting, static analysis, provider discovery and configuration/route caching. Dependency versions were preserved. The application-specific adoption guide was replaced with general Laravel application integration guidance. No hosted authentication or shared AWS resource changes were performed.

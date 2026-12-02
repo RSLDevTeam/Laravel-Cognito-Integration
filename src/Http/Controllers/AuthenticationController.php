@@ -1,21 +1,21 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Http\Controllers;
+namespace RSL\LaravelCognito\Http\Controllers;
 
-use Guestlist\LaravelCognito\Contracts\AccessPolicy;
-use Guestlist\LaravelCognito\Contracts\UserResolver;
-use Guestlist\LaravelCognito\Exceptions\CognitoException;
-use Guestlist\LaravelCognito\Services\AuthorizationClient;
-use Guestlist\LaravelCognito\Services\IdTokenVerifier;
-use Guestlist\LaravelCognito\Services\LoginAttemptStore;
-use Guestlist\LaravelCognito\Services\SafeRedirect;
-use Guestlist\LaravelCognito\Services\Settings;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Factory;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Session\SessionManager;
+use RSL\LaravelCognito\Contracts\AccessPolicy;
+use RSL\LaravelCognito\Contracts\UserResolver;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\AuthorizationClient;
+use RSL\LaravelCognito\Services\IdTokenVerifier;
+use RSL\LaravelCognito\Services\LoginAttemptStore;
+use RSL\LaravelCognito\Services\SafeRedirect;
+use RSL\LaravelCognito\Services\Settings;
 
 final class AuthenticationController
 {

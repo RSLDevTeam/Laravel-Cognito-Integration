@@ -1,6 +1,6 @@
 <?php
 
-namespace Guestlist\LaravelCognito\Exceptions;
+namespace RSL\LaravelCognito\Exceptions;
 
 final class CognitoException extends \RuntimeException
 {

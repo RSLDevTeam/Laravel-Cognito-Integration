@@ -74,3 +74,9 @@ composer show rsl/laravel-cognito --all
 ```
 
 The output should include `v0.1.0` or a later tagged release. Confirm an old local path repository or another higher-priority repository is not masking the GitHub package. Retry the desired `composer require` command after resolving discovery/access issues. A PHP/Laravel dependency conflict is a separate compatibility issue; review the target version's requirements and the [upgrade guide](UPGRADING.md).
+
+## Spatie permissions and optional integration features
+
+Installing `rsl/laravel-cognito` also installs its required `spatie/laravel-permission` dependency if absent. Existing compatible installations are reused. To list it as a direct application requirement too, run `composer require spatie/laravel-permission` in the main Laravel app. There is no runtime shell command or Composer invocation in an HTTP request.
+
+If Spatie is new to the application, publish its config/migration, review the schema, run the migration through deployment, add `Spatie\Permission\Traits\HasRoles` to the application user model and create the intended roles with the correct guard. Do not republish over an existing setup. Complete instructions, role mapping and all optional features are in [FEATURES.md](FEATURES.md).

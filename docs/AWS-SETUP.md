@@ -1,6 +1,6 @@
 # Configure an existing pool
 
-No AWS resources were modified by this implementation. An authorized AWS administrator must perform these steps in the existing pool. Do not recreate identities or migrate passwords.
+No AWS resources were modified by this implementation. An authorized AWS administrator must perform these steps in the existing pool. Do not recreate identities. Legacy migration and local-to-Cognito sync are explicit opt-in features; see [FEATURES.md](FEATURES.md).
 
 1. Open **Amazon Cognito → User pools → existing pool**. Record its region and pool ID. Use its existing managed-login/hosted domain or configured custom domain; `COGNITO_DOMAIN` receives just the hostname (for example `example.auth.eu-west-2.amazoncognito.com` or `login.example.com`). Configuring a domain here does not create DNS or certificates.
 2. Under **Applications → App clients**, prefer one new client for each independent Laravel app, against this same pool. Record its client ID and choose a confidential server-side client with a secret, or a public client without a secret. Enter a real secret only for a confidential client. The package sends HTTP Basic client authentication when a nonempty secret exists, otherwise sends public-client parameters with no blank secret. Do not confuse this with IAM keys.
@@ -13,3 +13,15 @@ No AWS resources were modified by this implementation. An authorized AWS adminis
 Apps using the same pool and Cognito domain can reuse Cognito's browser session: the second app redirects through Cognito and receives its **own** code/tokens, then creates its **own** Laravel session after its own local access decision. Cookies are not shared across Laravel apps. Custom domains, identity-provider state, prompts and browser policies can affect whether Cognito prompts again.
 
 Logout ends the current app's Laravel session and requests Cognito hosted-session logout. It does not guarantee logout from another Laravel app, upstream IdP logout or revocation of all issued tokens. Existing local sessions outlive later remote disablement unless the host adds an explicit revalidation policy. Do not promise instantaneous cross-app revocation.
+
+## Optional features
+
+The `/login` endpoint accepts authorize parameters, including state and PKCE ([AWS documentation](https://docs.aws.amazon.com/cognito/latest/developerguide/login-endpoint.html)). The custom SSO domain must implement/forward these through the token exchange. Confirm the nonce appears in the signed ID token. `/login` is the requested entry point even though AWS generally recommends starting at the authorize endpoint.
+
+For role mapping, permit the app client to **read** the selected custom role attribute; never permit it to write authorization attributes. For outbound role sync, create the custom attribute in the pool and deliberately add only this application’s attribute to the IAM administration update allowlist.
+
+Password form: enable `cognito.admin.features.set_password`, grant `cognito-idp:AdminSetUserPassword`, `AdminGetUser` and `ListUsers` on the specific pool, and bind a current-user-aware `AdminAuthorization`. AWS enforces password/history policy. Fresh sign-in uses `prompt=login&max_age=0`; configure the broker to honour it and include `auth_time`. If it cannot, supply a separately verified Laravel password-confirmation flow. Never fake a confirmation timestamp merely to display the form.
+
+Registration sync: grant `AdminCreateUser`, `AdminGetUser`, `ListUsers`, and `AdminUpdateUserAttributes`. Profile/role-only sync needs reads and `AdminUpdateUserAttributes`. Use the default SDK credential chain (IAM execution roles recommended), not hardcoded credentials. Create operations suppress invitation messages and never mark email verified. Example policies are in `iam-read-only.json` and `iam-write-additions.json`; select only the actions used.
+
+Migration: configure a Cognito User Migration Lambda to call the Laravel HTTPS endpoints, sign the exact transmitted bytes and translate the returned identity to the Lambda response schema. Keep its shared secret in a secret manager and the Laravel deployment environment. Do not set the trigger’s email verification flag unless the returned `email_verified` value is true. Lambda configuration and live AWS testing are deployment responsibilities; this package does not deploy AWS resources.

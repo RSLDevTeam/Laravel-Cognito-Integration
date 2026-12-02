@@ -42,7 +42,7 @@ try {
     $landing = $kernel->handle(Request::create('/cognito/signed-out', 'GET'));
     $assert($landing->getStatusCode() === 200, 'Public signed-out page failed');
     $login = $kernel->handle(Request::create('/cognito/login', 'GET'));
-    $assert($login->getStatusCode() === 302 && str_starts_with($login->headers->get('Location'), 'https://test.auth.eu-west-2.amazoncognito.com/oauth2/authorize?'), 'Login did not start');
+    $assert($login->getStatusCode() === 302 && str_starts_with($login->headers->get('Location'), 'https://test.auth.eu-west-2.amazoncognito.com/login?'), 'Login did not start');
     $resolver = $app->make(UserResolver::class);
     $identity = new VerifiedIdentity(['iss' => 'https://cognito-idp.eu-west-2.amazonaws.com/eu-west-2_TEST', 'sub' => 'smoke-subject', 'email' => 'smoke@example.test', 'email_verified' => true]);
     $user = $resolver->resolve($identity);

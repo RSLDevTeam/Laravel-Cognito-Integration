@@ -14,6 +14,16 @@ composer show rsl/laravel-cognito
 
 Check the application's `composer.json` requirement, the target release notes and the [package changelog](../CHANGELOG.md). Confirm that the target supports the application's PHP and Laravel versions. Perform the upgrade in a development branch or staging environment and retain the previous application revision and lockfile for rollback.
 
+### Full integration features (unreleased)
+
+Sign-in now targets `/login` with `client_id`, `response_type`, plus-encoded scopes and `redirect_uri`, followed by state, nonce and S256 PKCE. Brokers must forward the extra parameters, return state, enforce the verifier during `/oauth2/token` redemption and return the nonce in the signed ID token. Do not remove those protections to accommodate a four-parameter broker. In-flight attempts from the older flow expire/fail; restart sign-in after deployment.
+
+`LoginAttempt` contains state/nonce/verifier/expiry/redirect URI; `LoginAttemptStore::consume($session, $state)` and `IdTokenVerifier::verify($token, $nonce)` now require proof arguments. `AuthorizationClient::authorizationUrl($attempt, bool $reauthenticate = false)` supports forced sign-in. Direct callers must update these signatures.
+
+Composer installs Spatie Laravel Permission when absent. Existing Spatie installations are reused if their version satisfies the package constraint. Publish its configuration/tables if missing, review UUID/team settings, add `HasRoles` to the host model and seed existing mapped roles. Do not overwrite a host’s existing permission setup. No migration is run automatically.
+
+Merge the new configuration keys from [FEATURES.md](FEATURES.md). `attempt_limit` defaults to five. Optional role mapping, migration, sync and password routes remain disabled. Existing `UserResolver` / `AccessPolicy` bindings continue to work; role blocking is enforced before every resolver. Choose the built-in Eloquent resolver explicitly to adopt its configurable provisioning and role mapping. Clear/rebuild config/routes, restart queue workers and test the host adapters before deployment.
+
 ## 2. Choose the correct update command
 
 ### Existing compatible range, such as ^0.1

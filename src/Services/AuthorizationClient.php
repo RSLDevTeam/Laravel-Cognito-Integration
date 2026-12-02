@@ -10,17 +10,16 @@ final class AuthorizationClient
 {
     public function __construct(private Settings $settings, private Factory $http) {}
 
-    public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, mixed $provider = null): string
+    public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, bool $reauthenticate = false): string
     {
-        $params = ['response_type' => 'code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'scope' => 'openid email profile', 'state' => $attempt->state, 'nonce' => $attempt->nonce, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
-        if ($provider !== null) {
-            if (! is_string($provider) || ! in_array($provider, $this->settings->get('identity_providers', []), true)) {
-                throw new CognitoException('invalid_identity_provider');
-            }
-            $params['identity_provider'] = $provider;
+        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state, 'nonce' => $attempt->nonce, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
+
+        if ($reauthenticate) {
+            $params['prompt'] = 'login';
+            $params['max_age'] = '0';
         }
 
-        return $this->settings->domain().'/oauth2/authorize?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        return $this->settings->domain().'/login?'.http_build_query($params, '', '&', PHP_QUERY_RFC1738);
     }
 
     public function exchange(#[\SensitiveParameter] string $code, #[\SensitiveParameter] LoginAttempt $attempt): string

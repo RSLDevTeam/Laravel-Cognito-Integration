@@ -1,5 +1,7 @@
 <?php
 
+use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
+
 return [
     // Trust configuration, never token-supplied URLs. Commercial and China partitions only.
     'region' => env('COGNITO_REGION'),
@@ -17,9 +19,8 @@ return [
         'name_prefix' => env('COGNITO_ROUTE_NAME_PREFIX', 'cognito.'),
     ],
     'fallback' => env('COGNITO_FALLBACK', '/'), // Relative local path only.
-    'identity_providers' => [], // Explicit allowed provider names for the login query parameter.
+    'attempt_limit' => 5,
     'attempt_lifetime' => (int) env('COGNITO_ATTEMPT_LIFETIME', 300),
-    'attempt_limit' => (int) env('COGNITO_ATTEMPT_LIMIT', 5),
     'clock_skew' => (int) env('COGNITO_CLOCK_SKEW', 30), // Bounded to 0..120 seconds.
     'connect_timeout' => (int) env('COGNITO_CONNECT_TIMEOUT', 3),
     'request_timeout' => (int) env('COGNITO_REQUEST_TIMEOUT', 10),
@@ -29,6 +30,39 @@ return [
     'jwks_refresh_interval' => (int) env('COGNITO_JWKS_REFRESH_INTERVAL', 30),
     // Bind these contracts in the application's provider, or set implementation class names.
     'user_resolver' => null,
+    'first_login_redirect' => env('COGNITO_FIRST_LOGIN_REDIRECT'),
+    'public_routes' => [], // Route-name patterns, e.g. health or public.*
+    'blocked_roles' => array_values(array_filter(array_map('trim', explode(',', env('COGNITO_BLOCKED_ROLES', ''))), fn ($v) => $v !== '')),
+    'provisioning' => [
+        'model' => null, // Authenticatable Eloquent model; opt in to EloquentUserResolver.
+        'identity_table' => 'cognito_identities',
+        'claims' => ['email' => 'email', 'username' => 'cognito:username', 'name' => 'name'],
+        'columns' => ['email' => 'email', 'username' => null, 'name' => 'name', 'verified_at' => 'email_verified_at', 'disabled' => null],
+    ],
+    'roles' => [
+        'enabled' => false, 'claim' => 'custom:user_role', 'map' => [],
+        'adapter' => SpatieRoleAdapter::class, // RoleAdapter for the host permissions system.
+        'preserve' => ['admin', 'super_admin'],
+    ],
+    'migration' => [
+        'enabled' => (bool) env('COGNITO_MIGRATION_ENABLED', false),
+        'secret' => env('COGNITO_MIGRATION_SECRET'), // Independent random secret, at least 32 characters.
+        'username_column' => null, // Optional local username column; email is always supported.
+        'requests_per_minute' => 30,
+    ],
+    'sync' => [
+        'registration' => (bool) env('COGNITO_SYNC_REGISTRATION', false),
+        'profile' => (bool) env('COGNITO_SYNC_PROFILE', false),
+        'roles' => (bool) env('COGNITO_SYNC_ROLES', false),
+        'role_attribute' => 'custom:user_role',
+        'connection' => env('COGNITO_QUEUE_CONNECTION', 'database'), 'queue' => 'cognito',
+    ],
+    'password' => [
+        'enabled' => (bool) env('COGNITO_PASSWORD_ENABLED', false),
+        'recent_seconds' => 300, 'requests_per_minute' => 5,
+        'legacy' => false,
+        'legacy_authorizer' => null, // LegacyIdentityAuthorizer: audited, fresh ownership proof.
+    ],
     'access_policy' => null,
     'admin' => [
         'enabled' => (bool) env('COGNITO_ADMIN_ENABLED', false),

@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — 2026-12-02
+## Unreleased — complete Laravel package integration
+
+- Supersedes the four-parameter compatibility flow: `/login` entry point, plus-encoded scopes, state, nonce and S256 PKCE; token exchange remains `/oauth2/token`.
+- Required Spatie Composer dependency and adapter; configurable Eloquent provisioning, durable subject links, safe account collisions, allowlisted role replacement and privileged-role preservation.
+- Exact case-sensitive `custom:user_role` blocking before resolver/provisioning, configurable first-account redirect and Cognito-only middleware with public exceptions and JSON errors.
+- Disabled-by-default signed legacy migration verify/lookup routes, queued registration/profile/role sync, and recent-authentication/CSRF/rate-limited Cognito password form with explicit legacy ownership authorization.
+- Expanded tests and installation, queue, IAM, migration, password and deployment documentation. No runtime updater or automatic host database migration.
+
+## Earlier development changes — 2026-12-02
+
+- Superseded experiment: matched broker authorization URLs to exactly `client_id`, `response_type=code`, `scope=openid+email+profile` and `redirect_uri`. Removed state, nonce, PKCE and provider parameters, token-request `code_verifier`, and mandatory ID-token nonce validation. Callbacks consume one expiring pending sign-in per session; starting another replaces it. Documented reduced login-CSRF/code-injection protection and direct-service API/configuration changes.
 
 - Added an opt-in local pre-push hook blocking direct updates to remote main branches, with per-clone installation instructions and local Git integration tests.
 

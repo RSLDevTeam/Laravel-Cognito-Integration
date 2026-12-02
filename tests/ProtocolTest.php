@@ -17,22 +17,22 @@ use RSL\LaravelCognito\Services\Settings;
 
 final class ProtocolTest extends TestCase
 {
-    public function test_pkce_authorization_encoding_and_provider_allowlist(): void
+    public function test_login_url_preserves_requested_encoding_with_state_nonce_and_pkce(): void
     {
-        config(['cognito.identity_providers' => ['Example IdP']]);
         $session = $this->app['session']->driver();
         $attempt = $this->app->make(LoginAttemptStore::class)->create($session);
-        $url = $this->app->make(AuthorizationClient::class)->authorizationUrl($attempt, 'Example IdP');
+        $url = $this->app->make(AuthorizationClient::class)->authorizationUrl($attempt);
         parse_str(parse_url($url, PHP_URL_QUERY), $query);
-        $this->assertSame('https://test.auth.eu-west-2.amazoncognito.com/oauth2/authorize', strtok($url, '?'));
+        $this->assertSame('https://test.auth.eu-west-2.amazoncognito.com/login', strtok($url, '?'));
         $this->assertSame('code', $query['response_type']);
         $this->assertSame('S256', $query['code_challenge_method']);
         $this->assertSame('openid email profile', $query['scope']);
         $this->assertSame($attempt->challenge(), $query['code_challenge']);
         $this->assertSame(rtrim(strtr(base64_encode(hash('sha256', $attempt->verifier, true)), '+/', '-_'), '='), $query['code_challenge']);
-        $this->assertSame('Example IdP', $query['identity_provider']);
-        $this->expectException(CognitoException::class);
-        $this->app->make(AuthorizationClient::class)->authorizationUrl($attempt, 'arbitrary');
+        $this->assertSame($attempt->state, $query['state']);
+        $this->assertSame($attempt->nonce, $query['nonce']);
+        $this->assertStringContainsString('/login?client_id=testclient&response_type=code&scope=openid+email+profile&redirect_uri=', $url);
+        $this->assertArrayNotHasKey('identity_provider', $query);
     }
 
     #[DataProvider('secrets')]

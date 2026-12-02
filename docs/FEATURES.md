@@ -1,0 +1,137 @@
+# Optional features in a consuming Laravel application
+
+This remains a Composer package. It uses the host application's users, session guard, password hasher, database, queue and permissions. No production host model or database is modified during installation. Optional role mapping, migration, sync and password actions default to disabled. The existing standalone example remains a minimal login example with its own resolver; choose the adapter below for the full configurable integration.
+
+The source WordPress plugin was inspected in the neighbouring `WP-Cognito/wp-content/plugins/wp-cognito-sso` checkout: SSO, provisioning, settings, migration endpoints, profile/registration sync, password shortcode and update mechanism. Laravel replaces WordPress hooks with model/Spatie events, the shortcode with Blade/routes, REST authentication with middleware and plugin updates with Composer/deployment. Unsafe email-only account adoption and automatic email verification are deliberately replaced by explicit ownership policies.
+
+## Sign-in URL and security
+
+The browser is redirected to:
+
+```text
+https://sso.rslgroup.io/login?client_id=<configured-client>&response_type=code&scope=openid+email+profile&redirect_uri=<encoded-callback>&state=<random>&nonce=<random>&code_challenge=<S256>&code_challenge_method=S256
+```
+
+The domain and callback come from environment/configuration; staging hostnames and real client IDs are not embedded. State, PKCE and nonce are mandatory even with the `/login` path. No browser query can override them. The broker must forward them, return state, enforce the code verifier and include nonce in the signed ID token. Token exchange remains `/oauth2/token`. Client secrets remain server-side. JWKS is cached and issuer/audience/expiry/signature checks remain in force.
+
+Relative `url.intended` values take priority over the fallback. Set `COGNITO_FIRST_LOGIN_REDIRECT=/welcome` for newly provisioned local accounts when there is no intended destination. External redirects are rejected. Custom resolvers can return a newly created Eloquent user with `wasRecentlyCreated`; host-specific onboarding state can instead be implemented inside the host flow.
+
+## Install Spatie and choose provisioning
+
+Spatie is a **required package dependency**: `composer require rsl/laravel-cognito` installs it in the main Laravel project automatically when absent. Composer reuses an existing compatible version. To record it as an explicit top-level application requirement, the requested command is:
+
+```sh
+composer require spatie/laravel-permission
+```
+
+For a **new Spatie installation**, follow its [installation documentation](https://spatie.be/docs/laravel-permission/v6/installation-laravel):
+
+```sh
+php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
+```
+
+Review the published migration/config for the host's key types, table names, cache and team settings **before** the normal deployment migration. Add `use Spatie\Permission\Traits\HasRoles;` inside the existing user model (and import/use the trait correctly); do not overwrite that model. Do not repeat publication over an existing permission setup. Seed only deliberately approved roles, with `guard_name` equal to `cognito.guard`; the adapter never creates arbitrary roles from tokens. Permission definitions remain application-owned. Team-enabled hosts must establish the permission team context before sign-in; multi-tenant hosts can implement `RoleAdapter` for their own context rules.
+
+Publish/review the Cognito config and identity migration as described in the README. Configure `config/cognito.php`:
+
+```php
+'user_resolver' => \RSL\LaravelCognito\Auth\EloquentUserResolver::class,
+'provisioning' => [
+    'model' => \App\Models\User::class,
+    'identity_table' => 'cognito_identities',
+    'claims' => ['email' => 'email', 'username' => 'cognito:username', 'name' => 'name'],
+    'columns' => [
+        'email' => 'email', 'username' => null, 'name' => 'name',
+        'verified_at' => 'email_verified_at', 'disabled' => null,
+    ],
+],
+'roles' => [
+    'enabled' => true,
+    'claim' => 'custom:user_role',
+    'map' => ['staff' => ['staff'], 'editor' => ['editor']],
+    'adapter' => \RSL\LaravelCognito\Auth\SpatieRoleAdapter::class,
+    'preserve' => ['admin', 'super_admin'],
+],
+```
+
+Continue to bind the host's `AccessPolicy`. Column names are trusted deployment settings, never request input. Set the optional `disabled` column to the host's actual flag; soft-deleted users are also denied. Set `username` column only if the schema has one. Enabled profile columns require their configured string claims. Use a custom `UserResolver` for optional-email models or more complex profile rules. Users and identity links must share the default database connection so creation/role updates roll back together. Keep unique email and `(issuer, subject)` constraints; use the correct key type and case-sensitive identity comparison.
+
+Accounts are matched by durable issuer/subject. An email collision fails safely, even when the email is verified. Existing local password hashes are preserved. New users receive a random hashed password for schema compatibility. Alternate email claims are never treated as verified solely because `email_verified` is true for Cognito's standard email claim. Linking existing accounts requires a separate, freshly proven ownership/admin flow; the existing `AccountLinker` example shows that boundary.
+
+Mapped roles are replaced on each login. Missing/unknown role values remove managed roles. Unmanaged local roles and configured privileged roles remain. Protected roles cannot be newly granted from claims. Set `roles.preserve=[]` only if deliberate remote management of those roles is appropriate. Custom permission systems can implement `RoleAdapter`; installing Spatie remains automatic even when using another adapter.
+
+`COGNITO_BLOCKED_ROLES=student,parent` blocks exact, case-sensitive values from **`custom:user_role`** before any resolver, local writes or login, regardless of the mapping claim. Token values can be comma separated; whitespace is trimmed. `student` matches `student, staff`, but not `Student` or `student-helper`. Malformed non-string role claims fail safely. Existing sessions are not automatically revoked.
+
+## Protect routes
+
+```php
+Route::middleware(['web', 'cognito'])->group(function () {
+    Route::get('/account', AccountController::class)->name('account');
+});
+```
+
+Configure `public_routes` with route-name patterns such as `health` or `public.*`. The middleware requires a session established by the Cognito callback for the configured user/guard; ordinary local login alone is insufficient. JSON requests receive `401 {"error":"cognito_authentication_required"}`. Browser GETs preserve a relative intended URI and redirect to sign-in. Keep login/callback/logout/reauthentication/password endpoints outside a globally applied `cognito` group or explicitly exempt their route names to avoid loops. Use the `web` session middleware for session-based routes; this is not API bearer-token authentication.
+
+## Queued Laravel-to-Cognito sync
+
+Choose switches independently:
+
+```dotenv
+COGNITO_SYNC_REGISTRATION=false
+COGNITO_SYNC_PROFILE=false
+COGNITO_SYNC_ROLES=false
+COGNITO_QUEUE_CONNECTION=database
+COGNITO_ADMIN_ENABLED=false
+```
+
+Before enabling, configure the Eloquent model above, the admin authorization binding, individual `admin.features.create` / `update` switches, and `admin.create_attributes` / `update_attributes` allowlists. Typical profile attributes are `email` and `name`; role sync additionally requires the explicitly selected `sync.role_attribute`. Roles use the reverse of `roles.map`; multiple matching remote values are comma separated. The role attribute must exist in the pool and belong to this application. No unrelated app's claim should be writable.
+
+The observer queues on local creation/update after transaction commit. Spatie role attach/detach events queue role-only jobs; the package enables Spatie events when role sync is enabled at boot. Inbound Cognito provisioning/role updates are suppressed from outbound sync. Custom resolvers are also suppressed when called by the callback; direct host imports can wrap operations in `app(SyncContext::class)->inbound(fn () => ...)`. For a custom adapter or bulk SQL changes without model/Spatie events, explicitly dispatch `SyncUser($localId, 'roles')` after commit.
+
+Jobs contain only a local ID and operation type, re-read current state and skip disabled/deleted users. Profile-only and role-only sync do not create missing identities. Registration creates an application-key-derived immutable username, never adopts an existing email account, and records the returned subject. A timed-out create can be reconciled against that deterministic username on retry. Don't rotate APP_KEY with unfinished provisioning jobs. Creation suppresses invitations; email verification is never automatically set to true. No password is queued or copied.
+
+Configure an asynchronous connection (`database`, Redis or SQS), its tables/infrastructure and shared queue locks; do not use `sync` for production. Start a worker:
+
+```sh
+php artisan queue:work database --queue=cognito --tries=5 --timeout=60
+```
+
+Use the selected connection if different. Set `retry_after`/SQS visibility above the worker timeout and configure failed-job storage. Jobs serialize per local user with a 120-second lock; only temporary AWS failures/throttling are retried, with 10/60/180/600-second backoff and at most five attempts. Permanent conflicts/authorization/configuration and successful remote writes with failed auditing are failed for review. Inspect/reconcile AWS state before manually retrying failed jobs; a local transaction cannot roll back AWS. A host audit implementation must be safe and must never record credentials or passwords. Restart workers after deployment. No running worker is started by package installation.
+
+## Signed legacy migration endpoints
+
+Enable `COGNITO_MIGRATION_ENABLED=true`, configure the local model/columns and set `COGNITO_MIGRATION_SECRET` to a dedicated randomly generated secret of at least 32 characters. Use a shared rate-limit cache and correctly configured trusted proxies. Keep the secret only in application/Lambda secret storage.
+
+| Endpoint | JSON body |
+| --- | --- |
+| `POST /api/cognito-migrate/v1/verify` | `{"username":"email-or-username","password":"existing-local-password"}` |
+| `POST /api/cognito-migrate/v1/lookup` | `{"username":"email-or-username"}` |
+
+An optional `migration.username_column` enables username matching; otherwise identify users by email. Ambiguous, disabled and deleted accounts fail. Password verification uses Laravel's configured hasher, without changing the hash. The server never serializes a user model.
+
+Send `Content-Type: application/json` and `Accept: application/json`. Sign the exact JSON bytes **after** serialization, without re-encoding between signature and transmission:
+
+```text
+X-Cognito-Migrate-Timestamp: <Unix timestamp in seconds>
+X-Cognito-Migrate-Signature: lowercase_hex(HMAC_SHA256(secret, timestamp + "." + raw_body))
+```
+
+The timestamp must be within 300 seconds either way. The signature is compared in constant time. Each IP is limited to 30 requests/minute by default, including invalid signatures; request bodies are capped at 16 KiB. The endpoints use no session/CSRF middleware because this is server-to-server authentication. Valid signatures remain replayable inside the five-minute window; use TLS and protect the secret.
+
+A successful response is `{"ok":true,"user":{"id":"123","email":"person@example.com","email_verified":false,"name":"Person"}}`. Configuring a username column adds `username`; disabling the name column omits `name`. The `ok`/`user` envelope follows the WordPress endpoint; names inside `user` follow Laravel conventions rather than WordPress's `user_login`/`display_name`. Adapt the Lambda field mapping accordingly. Invalid credentials return 401, unknown lookup 404, invalid signatures 401, invalid payloads 422 and rate limits 429. No passwords, hashes, roles or tokens are returned. Restrict access at the network edge when practical and disable request-body recording for both endpoints.
+
+## Authenticated Cognito password form
+
+Enable `COGNITO_PASSWORD_ENABLED=true`, configure the local model and admin settings, bind `AdminAuthorization`, and allow `admin.features.set_password`. The IAM role needs `ListUsers`, `AdminGetUser` and `AdminSetUserPassword`. The form is at `/cognito/password` (or the configured route prefix); it uses the host web session, CSRF token, password confirmation, rate limiting and no-store responses.
+
+The action requires authentication within `password.recent_seconds` (300 by default, bounded 30–900), proven either by the callback's signed Cognito `auth_time` for this session/user, or Laravel's successful `auth.password_confirmed_at` password-confirmation flow. Missing/stale proof redirects browsers to `/cognito/reauthenticate`, which sends `prompt=login&max_age=0`; JSON receives 403. A new OAuth login clears old local confirmation proof. Do not expose a route that sets confirmation timestamps without verifying credentials. Successful password changes consume the recent proof.
+
+Only the authenticated user's stored subject selects the account. The service looks up by subject and verifies the immutable remote username/subject before setting a permanent password; request fields cannot select a target. Disabled, ambiguous, missing linked and external-provider accounts fail safely. AWS enforces the pool's current password/history policy; useful local messages do not echo AWS messages. The local password hash is untouched, submitted password fields are not flashed or queued, and email is never marked verified by this flow.
+
+Legacy handling defaults to denied. To deliberately enable it, set `password.legacy=true` and bind a class implementing `LegacyIdentityAuthorizer` in `password.legacy_authorizer`. Its `authorize($localUser, $candidate)` must require fresh remote ownership proof or an explicitly authorized/audited migration; it must throw on denial. An authenticated local session, matching email, or even verified email alone is insufficient. A null candidate authorizes creation only. Username/email lookups reject ambiguity/collisions. Candidate ownership is recorded once without reassigning existing identities. Creation additionally requires admin create/update permissions and allowlists and uses the same deterministic recovery strategy as registration sync. Do not provide a blanket-allow authorizer. AWS changes and local links are not atomic; reconcile partial failures before retries.
+
+## Deployment and references
+
+Use normal tagged Composer releases, reviewed lockfiles, database migrations and deployment pipelines. There is no runtime updater. Publish/review new views, merge configuration changes, refresh config/route/view caches and restart queue workers. Do not overwrite existing app configs or automatically run host migrations from a package provider. Verify a live staging login/logout, fresh reauthentication, migration Lambda and enabled sync with an approved test account before rollout.
+
+Implementation was checked against the installed Laravel 12 and Spatie 6.25 source plus official [Laravel authentication](https://laravel.com/docs/12.x/authentication), [queues](https://laravel.com/docs/12.x/queues), [Spatie installation](https://spatie.be/docs/laravel-permission/v6/installation-laravel), [Cognito `/login`](https://docs.aws.amazon.com/cognito/latest/developerguide/login-endpoint.html), [permanent password API](https://docs.aws.amazon.com/cognito-user-identity-pools/latest/APIReference/API_AdminSetUserPassword.html) and [AWS credential chain](https://docs.aws.amazon.com/sdk-for-php/v3/developer-guide/guide_credentials_default_chain.html). See [verification evidence](VERIFICATION.md) for the actual checks run and remaining live AWS setup.

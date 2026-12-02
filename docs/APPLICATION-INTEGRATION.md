@@ -41,3 +41,7 @@ AWS writes and local database transactions are not atomic. Inspect remote immuta
 ## Stage before rollout
 
 Test sign-in and denial, expiry and replay, account collisions, local access rejection, intended navigation, session regeneration and POST logout with an approved test account. Confirm that unrelated API authentication and other applications' pool configuration continue to work. Hosted login requires real external configuration and has not been tested by the local package suite.
+
+## Built-in optional adapters and features
+
+A configurable Eloquent resolver and Spatie adapter are now available alongside the custom contracts above. Spatie is a required Composer dependency and is installed into the host automatically if absent. Migration endpoints, queued registration/profile/role sync and the recent-authentication password form are independently configurable and disabled by default. Follow [FEATURES.md](FEATURES.md) for the host model/roles setup, signed migration format, IAM authorization, queue workers and controlled legacy ownership flow. Login redirects use `/login` with state, nonce and S256 PKCE.

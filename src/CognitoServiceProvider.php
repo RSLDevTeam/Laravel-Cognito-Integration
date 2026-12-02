@@ -3,20 +3,29 @@
 namespace RSL\LaravelCognito;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
 use RSL\LaravelCognito\Contracts\AdminAuthorization;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Http\Middleware\RequireCognito;
 use RSL\LaravelCognito\Services\CognitoAdminService;
+use RSL\LaravelCognito\Services\LocalUserObserver;
 use RSL\LaravelCognito\Services\Settings;
+use RSL\LaravelCognito\Services\SyncContext;
 use RSL\LaravelCognito\Services\SystemClock;
+use Spatie\Permission\Events\RoleAttached;
+use Spatie\Permission\Events\RoleDetached;
 
 final class CognitoServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        $this->app->scoped(SyncContext::class);
         $this->mergeConfigFrom(__DIR__.'/../config/cognito.php', 'cognito');
         $this->app->bindIf(ClockInterface::class, SystemClock::class);
         foreach ([UserResolver::class => 'user_resolver', AccessPolicy::class => 'access_policy', AdminAuthorization::class => 'admin.authorization'] as $contract => $key) {
@@ -43,6 +52,22 @@ final class CognitoServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        $this->app['router']->aliasMiddleware('cognito', RequireCognito::class);
+        RateLimiter::for('cognito-migration', fn ($request) => Limit::perMinute((int) config('cognito.migration.requests_per_minute', 30))->by($request->ip()));
+        RateLimiter::for('cognito-password', fn ($request) => Limit::perMinute((int) config('cognito.password.requests_per_minute', 5))->by((string) ($request->user(config('cognito.guard'))?->getAuthIdentifier() ?? $request->ip())));
+        if (config('cognito.sync.roles')) {
+            config(['permission.events_enabled' => true]);
+        }
+        foreach ([RoleAttached::class, RoleDetached::class] as $event) {
+            $this->app['events']->listen($event, [LocalUserObserver::class, 'rolesChanged']);
+        }
+        $model = config('cognito.provisioning.model');
+        if (is_string($model) && is_subclass_of($model, Model::class)) {
+            $model::observe(LocalUserObserver::class);
+        }
+        if (config('cognito.migration.enabled')) {
+            $this->loadRoutesFrom(__DIR__.'/../routes/migration.php');
+        }
         $this->loadViewsFrom(__DIR__.'/../resources/views', 'cognito');
         if (config('cognito.routes.enabled')) {
             $this->loadRoutesFrom(__DIR__.'/../routes/web.php');

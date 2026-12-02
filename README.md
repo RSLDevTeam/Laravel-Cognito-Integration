@@ -1,6 +1,6 @@
 # RSL Laravel Cognito Integration
 
-Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Composer release versions are supplied by Git tags. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Composer release versions are supplied by Git tags. This repository implements authorization-code sign-in, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool. Optional migration endpoints, queued local-to-Cognito sync and a sensitive password form are disabled by default. See [optional features and host setup](docs/FEATURES.md).
 
 ## RSL self-hosted sign-in
 
@@ -8,7 +8,7 @@ The RSL sign-in interface may be self-hosted; user-pool identity and token signi
 
 ## Supported versions
 
-Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. Spatie Laravel Permission is a required Composer dependency and is automatically installed into consuming Laravel applications if missing. No authentication starter kit, Sanctum or API JWT package is required. Publish Spatie’s tables, add `HasRoles` to your user model and define the mapped roles before enabling role mapping; see [setup](docs/FEATURES.md).
 
 The committed package and example lockfiles use a PHP 8.2-compatible Laravel 12 dependency set. Development tooling resolves compatible versions: Testbench 10 / PHPUnit 11 for the PHP 8.2 baseline, and Testbench 11 / a compatible PHPUnit release for Laravel 13. Composer's root `config.platform.php=8.2.0` keeps baseline updates installable on PHP 8.2 even when dependencies are resolved using a newer development machine; this root-only setting does not restrict consuming applications to Laravel 12.
 
@@ -79,7 +79,7 @@ Default routes all use Laravel's `web` middleware:
 | POST | `/cognito/logout` | `cognito.logout` | CSRF-protected local and hosted logout |
 | GET | `/cognito/signed-out` | `cognito.signed-out` | Public landing page, no automatic login |
 
-Set `cognito.routes.enabled=false` to register `AuthenticationController` actions yourself. Include `web`, the same configured names (or customize the published views), and `->block(120, 10)` on login, callback and logout. Prefix and name prefix are configurable. Only `identity_provider` is accepted from a login query, and only when it appears in the configured `identity_providers` allowlist. No arbitrary OAuth parameters or `return_url` values are forwarded.
+Set `cognito.routes.enabled=false` to register `AuthenticationController` actions yourself. Include `web`, the same configured names (or customize the published views), and `->block(120, 10)` on login, callback and logout. Prefix and name prefix are configurable. Login query parameters are not forwarded. Sign-in URLs use **`https://<configured-domain>/login`**, starting with `client_id`, `response_type=code`, `scope=openid+email+profile` and the configured `redirect_uri`, followed by random `state`, `nonce`, `code_challenge` and `code_challenge_method=S256`. There is no `/oauth2/authorize` redirect. Browser query parameters cannot override these values. The token exchange still uses Cognito’s `/oauth2/token` endpoint.
 
 If your app expects a route named `login`, register a local alias redirect to `cognito.login`, or use Laravel's guest redirect configuration. The example uses `redirectGuestsTo(fn () => route('cognito.login'))`; another app can use its existing auth middleware's redirect hook. Keep the actual callback URL exactly equal to configuration and AWS's allowlist.
 
@@ -88,7 +88,7 @@ If your app expects a route named `login`, register a local alias redirect to `c
 @include('cognito::logout-form')
 ```
 
-Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no administration routes.
+Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no general administration routes. Optional password routes require authentication, recent authentication, CSRF and rate limiting.
 
 ## Session, locks, cookies and cache
 
@@ -105,7 +105,7 @@ Configure **all host session-writing routes** to block too, preferably globally 
 
 Use Redis or database storage shared by every server in a multi-server deployment; a file store is supported only where every participating process uses the same filesystem. The host resolver/policy must finish within the lock lease (120 seconds by default); increase the lease on every participating route if it performs slow work. Otherwise a lease expiry or unlocked host writer can undermine session serialization. Database cache/lock/session tables must already exist if those drivers are selected. Do not share cookies, session stores or APP_KEY between independent apps as SSO.
 
-Every attempt has random state, nonce and verifier, expires after 300 seconds by default and is stored server-side. Up to five independent tab attempts are retained. Constant-time state comparison selects and persists removal **before** code redemption, including denied/error callbacks. Failed attempts cannot be reused. A callback without a valid state cannot consume somebody else's attempt. Session ID regeneration after login preserves other tab attempts in the new session. A simultaneous request already sent with an older session cookie can fail safely and require restarting sign-in.
+Every sign-in uses session-bound random state, nonce and S256 PKCE. The token endpoint receives the matching `code_verifier`, and ID-token nonce must match the attempt. Up to five unexpired tab attempts are tracked independently (configurable `attempt_limit`); each expires after 300 seconds by default and can be consumed once. Session locks serialize consumption, which is persisted before remote calls, including denied callbacks. A callback with absent, invalid, expired or replayed state fails. A broker must forward these parameters, return state, redeem PKCE and include nonce in the signed ID token.
 
 Use Secure + HttpOnly + SameSite=Lax cookies for top-level GET OAuth callbacks, independent cookie names per application, HTTPS and `APP_DEBUG=false`. SameSite=Strict may lose the session on the cross-site callback. Restrict cookie domain to this app. `COGNITO_ALLOW_LOCAL_HTTP=true` permits only `http://localhost` / `http://127.0.0.1` callback and logout URLs; set Secure=false **only** for such local development.
 
@@ -133,7 +133,7 @@ An existing email collision fails with an account-linking error; a verified emai
 
 The example contains no password login, registration or reset routes. Its random unusable local password is created once solely for schema compatibility. In a mixed-auth host, explicitly deny password authentication and password reset for identities linked to Cognito so resets cannot create an unintended second path.
 
-`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. Spatie can be a host adapter after its own install/setup; it is not a dependency here.
+`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. This historical example mapper is separate from the new built-in `RoleRules` / `SpatieRoleAdapter` integration. Enable the built-in Eloquent resolver and configure the role allowlist to persist roles during provisioning; see [optional features](docs/FEATURES.md).
 
 ## Administration API
 
@@ -164,7 +164,7 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 
 ## Example and adoption
 
-See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
+See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). New optional features, migration request/response formats, Spatie setup and queue workers are documented in [FEATURES.md](docs/FEATURES.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
 
 Each developer should [install the local pre-push hook](docs/RELEASING.md#local-protection-for-every-developer) in each clone to prevent accidental direct pushes to `main`. From the repository root, run `chmod +x .githooks/pre-push` and `git config --local core.hooksPath .githooks`, then push changes through feature branches and pull requests.
 

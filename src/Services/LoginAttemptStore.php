@@ -47,7 +47,8 @@ final class LoginAttemptStore
 
     private function clean(#[\SensitiveParameter] Session $session): array
     {
-        $entries = array_values(array_filter($session->get('cognito.attempts', []), fn ($e) => is_array($e) && isset($e['state'],$e['nonce'],$e['verifier'],$e['expires'],$e['redirect_uri']) && is_int($e['expires']) && $e['expires'] > $this->clock->now()->getTimestamp()));
+        $stored = $session->get('cognito.attempts', []);
+        $entries = array_values(array_filter(is_array($stored) ? $stored : [], fn ($e) => is_array($e) && isset($e['state'],$e['nonce'],$e['verifier'],$e['expires'],$e['redirect_uri']) && is_int($e['expires']) && $e['expires'] > $this->clock->now()->getTimestamp()));
         $session->put('cognito.attempts', $entries);
 
         return $entries;

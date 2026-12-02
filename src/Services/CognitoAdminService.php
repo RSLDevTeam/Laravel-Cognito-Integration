@@ -89,6 +89,30 @@ final class CognitoAdminService
         return array_values($users);
     }
 
+    /** Resolve immutable identity, never an email/username alias supplied by the browser. */
+    public function bySubject(string $subject): ?RemoteUser
+    {
+        if (! preg_match('/^[a-f0-9-]{36}$/D', $subject)) {
+            throw new CognitoException('invalid_remote_subject');
+        }
+        $this->enabled();
+        $this->authorization->authorize('list', '');
+        $result = $this->call('listUsers', ['Filter' => 'sub = "'.$subject.'"', 'Limit' => 2]);
+        if (count($result['Users'] ?? []) !== 1 || ! empty($result['PaginationToken'])) {
+            if (empty($result['Users']) && empty($result['PaginationToken'])) {
+                return null;
+            }
+            throw new CognitoException('ambiguous_identity');
+        }
+        $candidate = RemoteUser::fromArray($result['Users'][0]);
+        $fresh = $this->get($candidate->username);
+        if (! $fresh || ($fresh->attributes['sub'] ?? null) !== $subject) {
+            throw new CognitoException('identity_changed');
+        }
+
+        return $fresh;
+    }
+
     public function usernameOrEmail(string $username, string $email): ?RemoteUser
     {
         $named = $this->get($username);
@@ -231,10 +255,13 @@ final class CognitoAdminService
         $this->audit('confirm_signup', $user->username);
     }
 
-    public function setPermanentPassword(string $username, #[\SensitiveParameter] string $password): void
+    public function setPermanentPassword(string $username, #[\SensitiveParameter] string $password, ?string $expectedSubject = null): void
     {
         $this->permit('set_password', $username);
         $user = $this->existing($username);
+        if ($expectedSubject !== null && ($user->attributes['sub'] ?? null) !== $expectedSubject) {
+            throw new CognitoException('identity_changed');
+        }
         $this->call('adminSetUserPassword', ['Username' => $user->username, 'Password' => $password, 'Permanent' => true]);
         $this->audit('set_password', $user->username);
     }

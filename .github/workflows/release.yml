@@ -11,6 +11,7 @@ on:
     branches: [main]
     tags:
       - 'v[0-9]*.[0-9]*.[0-9]*'
+      - '!v*-*' # Release candidates use prerelease.yml; stable releases stay on main.
 
 permissions:
   contents: read

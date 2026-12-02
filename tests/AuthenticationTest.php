@@ -23,6 +23,21 @@ final class AuthenticationTest extends TestCase
         return $params;
     }
 
+    public function test_browser_query_cannot_override_login_security_or_client_parameters(): void
+    {
+        $response = $this->get('/cognito/login?'.http_build_query(['state' => 'injected', 'nonce' => 'injected', 'scope' => 'admin', 'client_id' => 'other', 'redirect_uri' => 'https://evil.test', 'code_challenge' => 'injected', 'identity_provider' => 'evil', 'max_age' => 1]));
+        $response->assertRedirect();
+        $url = $response->headers->get('Location');
+        $this->assertStringContainsString('/login?client_id=testclient&response_type=code&scope=openid+email+profile&redirect_uri=', $url);
+        parse_str(parse_url($url, PHP_URL_QUERY), $query);
+        $this->assertSame(config('cognito.callback_uri'), $query['redirect_uri']);
+        $this->assertNotSame('injected', $query['state']);
+        $this->assertNotSame('injected', $query['nonce']);
+        $this->assertNotSame('injected', $query['code_challenge']);
+        $this->assertArrayNotHasKey('identity_provider', $query);
+        $this->assertArrayNotHasKey('max_age', $query);
+    }
+
     private function adapters(bool $allow = true): array
     {
         $user = new User;
@@ -59,10 +74,10 @@ final class AuthenticationTest extends TestCase
         return [$resolver, $policy];
     }
 
-    private function tokenResponse(string $nonce): void
+    private function tokenResponse(string $nonce, array $claims = []): void
     {
         Http::fake([
-            'https://test.auth.*' => Http::response(['id_token' => $this->signed(['nonce' => $nonce])]),
+            'https://test.auth.*' => Http::response(['id_token' => $this->signed(array_replace(['nonce' => $nonce], $claims))]),
             'https://cognito-idp.*' => Http::response(['keys' => [Keys::jwk()]]),
         ]);
     }
@@ -152,6 +167,18 @@ final class AuthenticationTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_blocked_role_is_rejected_before_any_custom_user_resolution(): void
+    {
+        config(['cognito.blocked_roles' => ['Blocked']]);
+        [$resolver, $policy] = $this->adapters();
+        $params = $this->begin();
+        $this->tokenResponse($params['nonce'], ['custom:user_role' => 'member, Blocked ']);
+        $this->get('/cognito/callback?'.http_build_query(['code' => 'code', 'state' => $params['state']]))->assertForbidden();
+        $this->assertSame(0, $resolver->calls);
+        $this->assertSame(0, $policy->calls);
+        $this->assertGuest();
+    }
+
     public function test_external_intended_url_is_discarded(): void
     {
         $this->adapters();
@@ -208,6 +235,15 @@ final class AuthenticationTest extends TestCase
         }
         $this->expectExceptionMessage('missing_binding_user_resolver');
         $this->app->make(UserResolver::class);
+    }
+
+    public function test_optional_migration_and_password_routes_are_disabled_by_default(): void
+    {
+        $this->get('/cognito/password')->assertNotFound();
+        $this->postJson('/api/cognito-migrate/v1/verify', [])->assertNotFound();
+        $this->assertFalse(config('cognito.sync.registration'));
+        $this->assertFalse(config('cognito.sync.profile'));
+        $this->assertFalse(config('cognito.sync.roles'));
     }
 
     public function test_browser_session_driver_is_rejected(): void

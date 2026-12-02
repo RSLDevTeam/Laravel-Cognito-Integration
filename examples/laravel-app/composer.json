@@ -1,0 +1,38 @@
+{
+    "name": "guestlist/cognito-example",
+    "type": "project",
+    "license": "proprietary",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../..",
+            "options": {
+                "symlink": true,
+                "versions": {
+                    "guestlist/laravel-cognito": "0.1.0"
+                }
+            }
+        }
+    ],
+    "require": {
+        "php": "^8.5",
+        "laravel/framework": "^13.44",
+        "guestlist/laravel-cognito": "^0.1"
+    },
+    "autoload": {
+        "psr-4": {
+            "Example\\": "app/"
+        }
+    },
+    "scripts": {
+        "post-autoload-dump": [
+            "Illuminate\\Foundation\\ComposerScripts::postAutoloadDump",
+            "@php artisan package:discover --ansi"
+        ]
+    },
+    "config": {
+        "allow-plugins": false,
+        "sort-packages": true
+    },
+    "description": "Standalone Laravel integration example for the private Cognito package."
+}

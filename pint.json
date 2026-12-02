@@ -1,0 +1,1 @@
+{"preset":"laravel","exclude":["vendor","examples/laravel-app/vendor","examples/laravel-app/bootstrap/cache","examples/laravel-app/storage"]}

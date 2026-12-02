@@ -1,0 +1,28 @@
+# Standalone Laravel 13 example
+
+This is an independent minimal Laravel application, not a patch to Guestlist. It uses the local package through Composer's path repository and has no frontend build or starter kit. Requires PHP 8.5 or 8.6 with OpenSSL, PDO SQLite, mbstring and the standard Laravel extensions, plus Composer.
+
+From this directory:
+
+```sh
+composer install
+cp .env.example .env
+php artisan key:generate
+```
+
+Set real values for the existing pool/domain and this example's app client in `.env`. Local callbacks are `http://localhost:8000/cognito/callback` and `http://localhost:8000/cognito/signed-out`; allowlist them in AWS. Never put real credentials in `.env.example`. Then prepare **only this disposable example's** database:
+
+```sh
+touch database/database.sqlite
+php artisan migrate
+php artisan config:cache
+php artisan serve --host=localhost --port=8000
+```
+
+Open `http://localhost:8000`. The public home page links to sign-in and `/account`. The account route uses `auth:web`; the account view includes the CSRF logout form. There are no password-login or password-reset routes. The public signed-out page requires an explicit click to sign back in.
+
+For production, use real HTTPS callback/logout URLs, `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `COGNITO_ALLOW_LOCAL_HTTP=false`, independent APP_KEY/cookie names and shared sessions/locks across nodes. The sample uses file sessions and cache for a single-node installation; review the main README before scaling.
+
+`AppServiceProvider` binds the Eloquent resolver, local access policy and optional authenticated account linker. Model fields and migrations match each other. The example requires email, blocks disabled/deleted accounts, supports multiple identities per local user and rejects email-based account claiming. Its password hash is generated only on initial creation. The role mapper is a pure, unused optional adapter.
+
+Integration tests for these exact example adapters/migrations live at the repository root in `tests/ExampleIntegrationTest.php`, alongside package feature tests. Run `composer test` from the root. They use fake HTTP, real RSA signatures and isolated SQLite databases; real hosted login is a separate staging check requiring external configuration. No AWS change is needed to run tests. Run `php tests/smoke.php` from this directory for a separate check using the example’s own Composer installation, bootstrap, views, migrations and adapters.

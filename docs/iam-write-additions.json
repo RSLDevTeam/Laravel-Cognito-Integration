@@ -1,0 +1,46 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ExplicitProvisioning",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminCreateUser"
+      ],
+      "Resource": "arn:aws:cognito-idp:REGION:ACCOUNT_ID:userpool/POOL_ID"
+    },
+    {
+      "Sid": "ExplicitProfileChanges",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminUpdateUserAttributes",
+        "cognito-idp:AdminDeleteUserAttributes"
+      ],
+      "Resource": "arn:aws:cognito-idp:REGION:ACCOUNT_ID:userpool/POOL_ID"
+    },
+    {
+      "Sid": "ExplicitSignupConfirmation",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminConfirmSignUp"
+      ],
+      "Resource": "arn:aws:cognito-idp:REGION:ACCOUNT_ID:userpool/POOL_ID"
+    },
+    {
+      "Sid": "ExplicitPermanentPassword",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminSetUserPassword"
+      ],
+      "Resource": "arn:aws:cognito-idp:REGION:ACCOUNT_ID:userpool/POOL_ID"
+    },
+    {
+      "Sid": "GlobalDestructiveDeletion",
+      "Effect": "Allow",
+      "Action": [
+        "cognito-idp:AdminDeleteUser"
+      ],
+      "Resource": "arn:aws:cognito-idp:REGION:ACCOUNT_ID:userpool/POOL_ID"
+    }
+  ]
+}

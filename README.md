@@ -1,0 +1,157 @@
+# guestlist/laravel-cognito
+
+Private Composer package for Laravel session login against an **existing** Amazon Cognito pool. Current release: 0.1.0. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+
+## Validated versions
+
+The latest stable versions resolved on 1 December 2026 are PHP 8.6.0, Laravel 13.44.1, AWS SDK 3.410.0, firebase/php-jwt 7.2.2, Orchestra Testbench 11.3.0 and PHPUnit 13.4.8. The user's latest-version request supersedes the source's Laravel 12 / PHP 8.2 target. Validated runtimes are PHP 8.5.12 and 8.6.0. The package requires PHP `^8.5` and Laravel 13; Laravel 12 and older PHP runtimes are not claimed or tested. Composer lockfiles preserve the exact tested graph; use `composer update` and run checks when upgrading. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+
+## Install privately
+
+Nothing has been published. After the owner creates a private Git repository and tags its reviewed code `0.1.0`, configure a consuming app:
+
+```sh
+composer config repositories.cognito vcs 'https://YOUR-PRIVATE-GIT-HOST/YOUR-ORG/laravel-cognito.git'
+composer require 'guestlist/laravel-cognito:^0.1'
+```
+
+Use Composer's own authentication storage for repository credentials, not committed URLs. For local development:
+
+```sh
+composer config repositories.cognito path '/absolute/path/to/Laravel Cognito'
+```
+
+Before requiring the untagged local package, set the path repository's version explicitly in the **host** `composer.json`:
+
+```json
+{"repositories":[{"type":"path","url":"/absolute/path/to/Laravel Cognito","options":{"symlink":true,"versions":{"guestlist/laravel-cognito":"0.1.0"}}}]}
+```
+
+Then run `composer require 'guestlist/laravel-cognito:^0.1'`. The complete example already includes this path/version setup. Laravel discovers `CognitoServiceProvider` automatically. Manual registration is also supported if discovery is disabled.
+
+```sh
+php artisan vendor:publish --tag=cognito-config
+php artisan vendor:publish --tag=cognito-views
+php artisan vendor:publish --tag=cognito-migrations
+```
+
+Publishing the migration does **not** run it. Review its user table/key type and database collation before `php artisan migrate`. Never apply the example's users-table migration to an existing application. Use the host's own application key; generate one for a **new** app with `php artisan key:generate`. Do not rotate an existing app's key as part of installation.
+
+## Application contracts
+
+Bind both contracts in your application's service provider `register()` method:
+
+```php
+$this->app->bind(\Guestlist\LaravelCognito\Contracts\UserResolver::class, \App\Auth\CognitoUserResolver::class);
+$this->app->bind(\Guestlist\LaravelCognito\Contracts\AccessPolicy::class, \App\Auth\CognitoAccessPolicy::class);
+```
+
+The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. A missing binding throws a clear `CognitoException` when resolved; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
+
+`UserResolver::resolve(VerifiedIdentity): Authenticatable` owns provisioning and identity linking. `AccessPolicy::allows(Authenticatable, VerifiedIdentity): bool` owns application access. `VerifiedIdentity` is readonly: `issuer`, `subject`, optional Cognito `username`, `email`, nullable boolean `emailVerified`, `name`, `givenName`, `familyName`, and `hasClaim()` / `claim()`. `false` is distinct from an absent verification claim. Other verified claims are available by value; nonce and OAuth token fields are excluded. Do not construct this object from unverified browser data.
+
+The package does not own your local model, table, roles, password policy, franchises or API authentication. It emits no token-bearing login events and retains no OAuth token after verification.
+
+## Configuration and routes
+
+Copy the required values from `.env.example` to the host. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
+
+Default routes all use Laravel's `web` middleware:
+
+| Method | Path | Name | Behavior |
+| --- | --- | --- | --- |
+| GET | `/cognito/login` | `cognito.login` | Create a bounded login attempt and redirect |
+| GET | `/cognito/callback` | `cognito.callback` | Consume, redeem, verify, resolve, authorize, authenticate |
+| POST | `/cognito/logout` | `cognito.logout` | CSRF-protected local and hosted logout |
+| GET | `/cognito/signed-out` | `cognito.signed-out` | Public landing page, no automatic login |
+
+Set `cognito.routes.enabled=false` to register `AuthenticationController` actions yourself. Include `web`, the same configured names (or customize the published views), and `->block(120, 10)` on login, callback and logout. Prefix and name prefix are configurable. Only `identity_provider` is accepted from a login query, and only when it appears in the configured `identity_providers` allowlist. No arbitrary OAuth parameters or `return_url` values are forwarded.
+
+If your app expects a route named `login`, register a local alias redirect to `cognito.login`, or use Laravel's guest redirect configuration. The example uses `redirectGuestsTo(fn () => route('cognito.login'))`; another app can use its existing auth middleware's redirect hook. Keep the actual callback URL exactly equal to configuration and AWS's allowlist.
+
+```blade
+<a href="{{ route(config('cognito.routes.name_prefix').'login') }}">Sign in</a>
+@include('cognito::logout-form')
+```
+
+Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no administration routes.
+
+## Session, locks, cookies and cache
+
+The package permits **server-side** `file`, `database` and `redis` session drivers. It requires a `file`, `database` or `redis` lock store and holds the Laravel session lock before session read, through one-time consumption, code redemption and response save. `cookie` and process-local `array` sessions/locks are rejected for login. The package's own routes block for 120 seconds, waiting up to 10 seconds.
+
+Configure **all host session-writing routes** to block too, preferably globally in the host `config/session.php`:
+
+```php
+'block' => true,
+'block_store' => 'file',
+'block_lock_seconds' => 120,
+'block_wait_seconds' => 10,
+```
+
+Use Redis or database storage shared by every server in a multi-server deployment; a file store is supported only where every participating process uses the same filesystem. The host resolver/policy must finish within the lock lease (120 seconds by default); increase the lease on every participating route if it performs slow work. Otherwise a lease expiry or unlocked host writer can undermine session serialization. Database cache/lock/session tables must already exist if those drivers are selected. Do not share cookies, session stores or APP_KEY between independent apps as SSO.
+
+Every attempt has random state, nonce and verifier, expires after 300 seconds by default and is stored server-side. Up to five independent tab attempts are retained. Constant-time state comparison selects and persists removal **before** code redemption, including denied/error callbacks. Failed attempts cannot be reused. A callback without a valid state cannot consume somebody else's attempt. Session ID regeneration after login preserves other tab attempts in the new session. A simultaneous request already sent with an older session cookie can fail safely and require restarting sign-in.
+
+Use Secure + HttpOnly + SameSite=Lax cookies for top-level GET OAuth callbacks, independent cookie names per application, HTTPS and `APP_DEBUG=false`. SameSite=Strict may lose the session on the cross-site callback. Restrict cookie domain to this app. `COGNITO_ALLOW_LOCAL_HTTP=true` permits only `http://localhost` / `http://127.0.0.1` callback and logout URLs; set Secure=false **only** for such local development.
+
+JWKS cache keys include a hash of the trusted issuer. Cache entries expire in 60–86400 seconds (3600 default). RSA / RS256 signing metadata and `kid` are checked. An unknown key triggers at most one fetch per issuer per cooldown (10–300 seconds, 30 default), serialized by a cache lock. Rotation within the cooldown can fail safely until the cooldown ends. Compatible known keys in an unexpired cache entry remain usable without a fetch. Expired keys are **not** used on an outage; there is no stale fallback. Unknown keys, malformed responses and unverifiable signatures always fail. Network calls have bounded timeouts, disable redirects and do not blindly retry one-use code redemption. Use a shared lock-capable JWKS cache on multiple servers.
+
+Only relative local intended paths are accepted, including values from `url.intended`; absolute URLs (even same-origin), scheme-relative, encoded slash/backslash and control-character bypasses are discarded. Set `cognito.fallback` to a local relative path. Hosts that need intended navigation should store a relative path explicitly.
+
+After changing environment/configuration:
+
+```sh
+php artisan config:clear
+php artisan config:cache
+php artisan route:clear
+```
+
+Rebuild your normal deployment route cache if used. Environment reads occur only inside configuration files.
+
+## Local identity and controlled linking
+
+The optional migration stores a unique `(issuer, subject)` and a foreign key to a local user. It supports multiple identities per user and one owner per identity. It assumes `users.id` is an unsigned bigint. For UUID/ULID hosts, edit the **unapplied published migration** to use `foreignUuid` / `foreignUlid`, the correct table, and the correct key. Use case-sensitive/binary comparison for issuer/subject; the example uses canonical Cognito issuer and UUID subject. Keep the FK restrictive, retain identity tombstones for deleted accounts and do not recycle identities to another user.
+
+The example requires email because its ordinary users table does. It normalizes stored email to lowercase, uses unique email plus identity constraints, wraps creation in a transaction and reconciles a concurrent uniqueness winner. Existing profile changes preserve the password hash and reset `email_verified_at` unless the current validated boolean is true. Disabled or soft-deleted users fail. It has no `last_login_at` column or write. Hosts with optional-email schemas can replace this resolver.
+
+An existing email collision fails with an account-linking error; a verified email is never sufficient to claim an account. `AccountLinker` is a separate opt-in API. The example's `AuthenticatedAccountLinker` requires the local owner to be authenticated, accepts an identity only from a fresh verified ownership flow, inserts without overwriting a prior subject, and refuses reassignment. It is **never** called by login. A host may instead implement a separately authorized and audited administrative linking workflow. Do not accept an identity or owner ID directly from browser JSON. Supply fresh Cognito ownership proof from a dedicated, session-bound reauthentication/linking flow before calling the linker; no linking endpoint is exposed here.
+
+The example contains no password login, registration or reset routes. Its random unusable local password is created once solely for schema compatibility. In a mixed-auth host, explicitly deny password authentication and password reset for identities linked to Cognito so resets cannot create an unintended second path.
+
+`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No legacy Guestlist claim is inherited. Never allow the OAuth app client to write a claim used for authorization. Spatie can be a host adapter after its own install/setup; it is not a dependency here.
+
+## Administration API
+
+Administration is opt-in and lazily constructed. OAuth login never needs IAM credentials. Enable `cognito.admin.enabled`, bind `AdminAuthorization` or set its class in `cognito.admin.authorization`, then resolve `CognitoAdminService`. The default AWS chain supports execution roles, profiles and temporary credentials (`AWS_ACCESS_KEY_ID`, **`AWS_SECRET_ACCESS_KEY`**, `AWS_SESSION_TOKEN`). IAM credentials differ from an OAuth app-client secret. No empty credential array is built.
+
+| API | Semantics |
+| --- | --- |
+| `get($immutableUsername)` | RemoteUser or null only for AWS UserNotFound; aliases that resolve to a different Username are rejected |
+| `byEmail($email)` | Every matching account, across pages; never selects a preferred provider |
+| `usernameOrEmail($username, $email)` | Reject ambiguity, username/email collision and different owners |
+| `listByEmails($emails)` | Email-keyed lists of all matches |
+| `emailVerificationStatus($username)` | true, false or null (missing attribute or no account); outages throw |
+| `create($username, $attributes)` | Explicit creation, no existing-account synchronization, messages suppressed |
+| `update($username, $attributes)` | Allowed attributes only, resolve immutable remote Username before write |
+| `deleteAttributes($username, $names)` | Explicit attribute deletion with a separate allowlist |
+| `confirmSignup($username)` | Explicit confirmation, not email verification |
+| `setPermanentPassword($username, $password)` | Separate disabled-by-default action; failure propagates |
+| `deleteIdentity($username)` | Global shared identity deletion, disabled by default |
+| `verifyEmail($username, $expectedSub, $expectedEmail)` | Separate authorized action with fresh identity/email checks and host audit |
+
+All reads and writes call host `AdminAuthorization::authorize()`. Each write additionally requires the matching `admin.features` switch; attribute writes/deletions require their configured allowlists. No attributes are writable by default. Never put another app's authorization claim in the allowlist. Verification flags cannot be set through ordinary create/update APIs. Changed email/phone values are explicitly marked unverified. Manual email verification rechecks immutable subject and current email and calls the host audit hook. A remote change between the read and write is not conditional/atomic in Cognito: hosts must serialize controlled edits and account for external writers.
+
+`RemoteUser` contains immutable username, attribute strings, enabled state and status. `CognitoException::reason` distinguishes `not_found`, `ambiguous_identity`, `identity_collision`, `permission_denied`, `throttled`, `temporary_failure`, `validation_conflict`, disabled features and invalid configuration. Only genuine not-found maps to null. Host authorization failures propagate. No outage is treated as permission to provision. No API infers identity providers from underscores or resets a password during account lookup/linking.
+
+AWS writes and local DB transactions are not atomic. After a remote success/local failure, inspect the remote immutable identity, reconcile the local record/audit and retry only a deliberately chosen idempotent action. `remote_success_audit_failed` means the remote change **already happened**; repair the audit rather than assuming rollback. A timed-out AWS write can also have succeeded: inspect remote state before retrying. Remote email uniqueness across concurrent differently named creates depends on pool alias settings; serialize host provisioning when that business invariant matters.
+
+See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute the exact partition, region, account ID and pool ID in the resource ARN. Attach only actions needed by enabled features; the write file lists separate statements, not a recommended blanket policy. Removing one app's access must disable the **local account**, never call global identity deletion.
+
+## Example and adoption
+
+See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [Guestlist adoption](docs/GUESTLIST-ADOPTION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI tests the declared PHP 8.5 and 8.6 / Laravel 13 combinations; other combinations are not claimed.
+
+## Documentation used
+
+Implementation follows the [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases), [Laravel session blocking](https://laravel.com/docs/13.x/session#session-blocking), [AWS authorization endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html), [AWS token endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html), [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-php/v3/developer-guide/guide_credentials_default_chain.html), and [JWT library verification API](https://github.com/googleapis/php-jwt). Exact APIs were also checked against installed dependency source.

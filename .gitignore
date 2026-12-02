@@ -1,0 +1,10 @@
+/vendor/
+/.phpunit.cache/
+/.phpunit.result.cache
+/.env
+/examples/laravel-app/vendor/
+/examples/laravel-app/.env
+/examples/laravel-app/database/*.sqlite
+/examples/laravel-app/bootstrap/cache/*.php
+
+/.phpstan-cache/

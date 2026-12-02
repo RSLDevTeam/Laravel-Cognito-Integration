@@ -1,0 +1,33 @@
+name: package
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.5', '8.6']
+        laravel: ['13.*']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: openssl, mbstring, pdo_sqlite, pcntl
+          coverage: none
+      - run: composer install --no-interaction --prefer-dist
+      - run: composer validate --strict
+      - run: composer check
+      - run: composer analyse
+      - run: composer test
+      - run: composer install --working-dir=examples/laravel-app --no-interaction --prefer-dist
+      - working-directory: examples/laravel-app
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+          php artisan config:cache
+          php artisan route:list --path=cognito
+          php artisan route:cache
+          php artisan config:clear
+          php tests/smoke.php

@@ -1,0 +1,72 @@
+<?php
+
+namespace Guestlist\LaravelCognito\Services;
+
+use Guestlist\LaravelCognito\Exceptions\CognitoException;
+use Illuminate\Contracts\Config\Repository;
+
+final class Settings
+{
+    public function __construct(private Repository $config) {}
+
+    public function get(string $key, mixed $default = null): mixed
+    {
+        return $this->config->get('cognito.'.$key, $default);
+    }
+
+    public function integer(string $key, int $min, int $max): int
+    {
+        $value = $this->get($key);
+        if (! is_int($value) || $value < $min || $value > $max) {
+            throw new CognitoException('invalid_configuration');
+        }
+
+        return $value;
+    }
+
+    public function clientId(): string
+    {
+        $value = $this->get('client_id');
+        if (! is_string($value) || ! preg_match('/^[a-zA-Z0-9]{1,128}$/D', $value)) {
+            throw new CognitoException('invalid_configuration');
+        }
+
+        return $value;
+    }
+
+    public function issuer(): string
+    {
+        $region = $this->get('region');
+        $pool = $this->get('pool_id');
+        // Commercial and China partitions only. GovCloud/isolated partitions are unsupported.
+        if (! is_string($region) || str_starts_with($region, 'us-gov-') || str_starts_with($region, 'us-iso') || ! preg_match('/^(?:us|eu|ap|sa|ca|me|af|il|mx|cn)-(?:[a-z]+-)?[a-z]+-\d$/D', $region)
+            || ! is_string($pool) || ! preg_match('/^'.preg_quote($region, '/').'_[a-zA-Z0-9]{1,64}$/D', $pool)) {
+            throw new CognitoException('invalid_configuration');
+        }
+
+        return 'https://cognito-idp.'.$region.'.'.(str_starts_with($region, 'cn-') ? 'amazonaws.com.cn' : 'amazonaws.com').'/'.$pool;
+    }
+
+    public function domain(): string
+    {
+        $host = $this->get('domain');
+        if (! is_string($host) || strlen($host) > 253 || ! str_contains($host, '.') || ! preg_match('/^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,63}$/D', $host)) {
+            throw new CognitoException('invalid_configuration');
+        }
+
+        return 'https://'.strtolower($host);
+    }
+
+    public function uri(string $key): string
+    {
+        $uri = $this->get($key);
+        $parts = is_string($uri) ? parse_url($uri) : false;
+        if (! $parts || isset($parts['user'], $parts['pass']) || isset($parts['user']) || isset($parts['fragment']) || isset($parts['query'])
+            || ! isset($parts['host']) || preg_match('/[\x00-\x20\\\\]/', $uri)
+            || ! (($parts['scheme'] ?? '') === 'https' || ($this->get('allow_local_http') === true && ($parts['scheme'] ?? '') === 'http' && in_array($parts['host'], ['localhost', '127.0.0.1'], true)))) {
+            throw new CognitoException('invalid_configuration');
+        }
+
+        return $uri;
+    }
+}

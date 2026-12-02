@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-rc.3 — WordPress-compatible broker requests
+
+- Remove PKCE challenge/method from broker `/login` and verifier from `/oauth2/token`; retain session-bound random state and confidential-client Basic authentication.
+- Keep nonce and S256 PKCE in direct Cognito mode; bind proof settings to each attempt across configuration changes.
+- Document the broker’s confidential-client requirement and the absence of PKCE code-injection protection in compatibility mode.
+
 ## 0.2.0-rc.2 — RSL broker compatibility
 
 - Default to the RSL broker contract: `/login`, state and S256 PKCE, omitting unsupported nonce/resource/max_age. Reauthentication uses supported `prompt=login`.

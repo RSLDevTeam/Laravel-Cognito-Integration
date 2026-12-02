@@ -16,7 +16,7 @@ Logout ends the current app's Laravel session and requests Cognito hosted-sessio
 
 ## Optional features
 
-The `/login` endpoint accepts authorize parameters, including state and PKCE ([AWS documentation](https://docs.aws.amazon.com/cognito/latest/developerguide/login-endpoint.html)). The custom SSO domain must implement/forward these through the token exchange. The RSL broker rejects nonce/resource/max_age, so leave `COGNITO_BROKER_COMPATIBILITY=true` for that broker. For direct Cognito, set it to false and confirm nonce appears in the signed ID token. `/login` is the requested entry point even though AWS generally recommends starting at the authorize endpoint.
+The `/login` endpoint accepts authorize parameters, including state and PKCE ([AWS documentation](https://docs.aws.amazon.com/cognito/latest/developerguide/login-endpoint.html)). Direct Cognito mode sends PKCE and nonce. Broker mode omits both to match WordPress and must use a confidential client with `COGNITO_CLIENT_SECRET`; the inspected broker requires PKCE for public clients. The RSL broker rejects nonce/resource/max_age, so leave `COGNITO_BROKER_COMPATIBILITY=true` for that broker. For direct Cognito, set it to false, enforce PKCE and confirm nonce appears in the signed ID token. `/login` is the requested entry point even though AWS generally recommends starting at the authorize endpoint.
 
 For role mapping, permit the app client to **read** the selected custom role attribute; never permit it to write authorization attributes. For outbound role sync, create the custom attribute in the pool and deliberately add only this application’s attribute to the IAM administration update allowlist.
 

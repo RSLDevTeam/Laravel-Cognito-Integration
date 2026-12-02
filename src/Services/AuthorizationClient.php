@@ -12,7 +12,12 @@ final class AuthorizationClient
 
     public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, bool $reauthenticate = false): string
     {
-        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
+        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state];
+
+        if ($attempt->verifier !== null) {
+            $params['code_challenge'] = $attempt->challenge();
+            $params['code_challenge_method'] = 'S256';
+        }
 
         if ($attempt->nonce !== null) {
             $params['nonce'] = $attempt->nonce;
@@ -39,7 +44,11 @@ final class AuthorizationClient
             $request = $request->withBasicAuth($this->settings->clientId(), $secret);
         }
         try {
-            $response = $request->post($this->settings->domain().'/oauth2/token', ['grant_type' => 'authorization_code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'code' => $code, 'code_verifier' => $attempt->verifier]);
+            $parameters = ['grant_type' => 'authorization_code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'code' => $code];
+            if ($attempt->verifier !== null) {
+                $parameters['code_verifier'] = $attempt->verifier;
+            }
+            $response = $request->post($this->settings->domain().'/oauth2/token', $parameters);
             $data = $response->json();
             if (! $response->successful() || ! is_array($data) || ! isset($data['id_token']) || ! is_string($data['id_token']) || $data['id_token'] === '' || strlen($data['id_token']) > 65536) {
                 throw new CognitoException('token_exchange_failed');

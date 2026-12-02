@@ -166,6 +166,8 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 
 See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
 
+Each developer should [install the local pre-push hook](docs/RELEASING.md#local-protection-for-every-developer) in each clone to prevent accidental direct pushes to `main`. From the repository root, run `chmod +x .githooks/pre-push` and `git config --local core.hooksPath .githooks`, then push changes through feature branches and pull requests.
+
 ## Documentation used
 
 Implementation follows the [Laravel 12 release requirements](https://laravel.com/docs/12.x/releases) and [Laravel 13 release requirements](https://laravel.com/docs/13.x/releases), [Laravel session blocking](https://laravel.com/docs/13.x/session#session-blocking), [AWS authorization endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/authorization-endpoint.html), [AWS token endpoint](https://docs.aws.amazon.com/cognito/latest/developerguide/token-endpoint.html), [AWS SDK credential chain](https://docs.aws.amazon.com/sdk-for-php/v3/developer-guide/guide_credentials_default_chain.html), and [JWT library verification API](https://github.com/googleapis/php-jwt). Exact APIs were also checked against installed dependency source.

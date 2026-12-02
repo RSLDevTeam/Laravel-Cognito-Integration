@@ -2,7 +2,42 @@
 
 Composer discovers this private VCS package through stable Git tags such as `v0.1.0` and `v0.1.1`. The normalized Composer versions are `0.1.0` and `0.1.1`; a GitHub release provides release notes around the tag. No Packagist registration or separate Composer registry is required. Do not add a `version` field to the package's `composer.json`.
 
-## Protect main (repository administrator setup)
+## Local protection for every developer
+
+Install the tracked [pre-push hook](../.githooks/pre-push) once in **each clone**. From the repository root, run these commands (use Git Bash on Windows):
+
+```sh
+chmod +x .githooks/pre-push
+git config --local core.hooksPath .githooks
+git config --local --get core.hooksPath
+```
+
+The last command should print `.githooks`. The setting is local and is not installed automatically by cloning or pulling. Git requires the hook to be executable. If you already use a hook manager or another `core.hooksPath`, integrate this pre-push check into your existing setup instead: setting `core.hooksPath` replaces the active hooks directory, including the default `.git/hooks` directory.
+
+The hook checks the **remote destination branch**, regardless of the current local branch or remote name. It rejects updates, force pushes, creation and deletion of `refs/heads/main`, including `git push origin HEAD:main`. If a push includes main and other refs, it rejects the whole push. Feature branches and tags remain pushable, even when your local source branch is named main.
+
+Use a feature branch for changes, then open and merge a pull request on GitHub:
+
+```sh
+git switch -c feature/my-change
+git push -u origin feature/my-change
+```
+
+To verify the hook without contacting a remote or changing any refs:
+
+```sh
+printf '%s\n' 'HEAD 0000000000000000000000000000000000000001 refs/heads/main 0000000000000000000000000000000000000000' | .githooks/pre-push origin unused
+```
+
+Expect **Push blocked** and exit status `1`. Automated tests also exercise actual Git pushes against temporary local repositories:
+
+```sh
+python3 -m unittest discover -s .github/scripts/tests -p 'test_pre_push.py' -v
+```
+
+This is an accidental-push safeguard, not enforced access control. Developers can bypass or disable local hooks, and changes made through GitHub's website/API are not checked. Git clients must support Git hooks. For guaranteed PR-only changes, use enforced GitHub branch protection on a supported plan. See [Git's pre-push documentation](https://git-scm.com/docs/githooks#_pre_push).
+
+## Protect main on GitHub (repository administrator setup)
 
 The importable rule is in [main-ruleset.json](../.github/main-ruleset.json). A committed JSON file does **not** activate GitHub protection. After the workflow changes are submitted as a pull request and its **Package checks** job has appeared, a repository administrator must apply this rule in GitHub:
 

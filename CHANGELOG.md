@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-rc.2 — RSL broker compatibility
+
+- Default to the RSL broker contract: `/login`, state and S256 PKCE, omitting unsupported nonce/resource/max_age. Reauthentication uses supported `prompt=login`.
+- Retain nonce enforcement for direct Cognito via `COGNITO_BROKER_COMPATIBILITY=false`, binding the expected nonce to each attempt. Signature/issuer/audience/expiry validation and recent-authentication requirements remain active.
+- Add nonce-free callback, parameter rejection, reauthentication and in-flight configuration regression tests.
+
 ## Unreleased — complete Laravel package integration
 
 - Supersedes the four-parameter compatibility flow: `/login` entry point, plus-encoded scopes, state, nonce and S256 PKCE; token exchange remains `/oauth2/token`.

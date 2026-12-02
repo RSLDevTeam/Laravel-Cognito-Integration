@@ -12,11 +12,17 @@ final class AuthorizationClient
 
     public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, bool $reauthenticate = false): string
     {
-        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state, 'nonce' => $attempt->nonce, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
+        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
+
+        if ($attempt->nonce !== null) {
+            $params['nonce'] = $attempt->nonce;
+        }
 
         if ($reauthenticate) {
             $params['prompt'] = 'login';
-            $params['max_age'] = '0';
+            if ($this->settings->get('broker_compatibility') !== true) {
+                $params['max_age'] = '0';
+            }
         }
 
         return $this->settings->domain().'/login?'.http_build_query($params, '', '&', PHP_QUERY_RFC1738);

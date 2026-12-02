@@ -7,6 +7,9 @@ return [
     'region' => env('COGNITO_REGION'),
     'pool_id' => env('COGNITO_POOL_ID'),
     'domain' => env('COGNITO_DOMAIN'), // Host only; HTTPS is enforced.
+    // RSL broker supports state/PKCE/prompt, but rejects nonce/resource/max_age.
+    // Set false for a direct Cognito/OIDC endpoint with nonce support.
+    'broker_compatibility' => (bool) env('COGNITO_BROKER_COMPATIBILITY', true),
     'client_id' => env('COGNITO_CLIENT_ID'),
     'client_secret' => env('COGNITO_CLIENT_SECRET'), // Null/empty means a public client.
     'callback_uri' => env('COGNITO_CALLBACK_URI'),

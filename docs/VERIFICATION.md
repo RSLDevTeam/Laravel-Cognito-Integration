@@ -1,9 +1,13 @@
 # Verification record — 2 December 2026
 
-## Full package integration — current local checks
+## Broker compatibility fix — current local checks
 
-- **175 tests, 523 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
-- Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state/nonce/S256 PKCE, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state or nonce fails; token exchange includes `code_verifier`.
+The inspected RSL broker supports state, S256 PKCE and `prompt=login` but rejects nonce/resource/max_age. Seven new tests cover rejected-parameter omission, supported forced reauthentication, signed nonce-free callback and PKCE exchange, wrong/replayed state, strict-mode nonce and configuration changes during an in-flight attempt. Existing strict nonce tests remain enabled. Local tests do not perform a real broker login.
+
+## Full package integration — local checks
+
+- **182 tests, 561 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
+- Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state/S256 PKCE and strict-mode nonce, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state fails in both modes; missing nonce fails when requested; token exchange includes `code_verifier`.
 - New integration tests use real SQLite tables, Spatie roles and Laravel hashing: configurable provisioning, stable subject links, email collision rejection, blocked-role case/whitespace/comma semantics, rejection before custom resolver/writes, managed-role removal, privileged-role preservation and transaction rollback.
 - Middleware tests distinguish local sessions from Cognito sessions, browser redirects from JSON 401s, and public route exceptions. First-account fallback redirect and a full signed callback are tested.
 - Migration tests cover exact raw-body HMAC bytes, stale/future timestamps, uppercase/invalid/missing signatures, tampering, missing secret, rate limiting, password verification, disabled/missing users and allowlisted output without hashes.
@@ -12,7 +16,7 @@
 
 | Check | Result |
 | --- | --- |
-| Full package + example integration PHPUnit suite | Passed: 175 tests / 523 assertions |
+| Full package + example integration PHPUnit suite | Passed: 182 tests / 561 assertions |
 | Pint formatting | Passed |
 | PHPStan level 5, PHP 8.2 target, package + example | Passed, no baseline/suppressions |
 | Root and standalone example Composer validation | Both passed with `--strict` |
@@ -28,7 +32,7 @@ The current feature expansion has not been rerun against the historical PHP 8.2 
 
 Configure the consuming application's model/schema, AccessPolicy, Spatie `HasRoles` and pre-created guard-specific roles. Review/publish missing Spatie and Cognito identity migrations; run through the normal deployment process. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
 
-AWS needs the exact callback/logout URL allowlists, code grant/scopes, a `/login` broker that forwards state/nonce/PKCE and enforces the verifier, and a signed `auth_time`/fresh prompt flow for sensitive actions. Optional admin/sync/password features need an explicit host AdminAuthorization policy, individual feature/attribute allowlists and a pool-scoped IAM execution role. Migration needs a dedicated secret and separately deployed Lambda using the documented request/response mapping. Enabled sync needs queue tables/infrastructure, shared locks and a running worker. Run live staging checks before rollout. See [FEATURES.md](FEATURES.md) and [AWS-SETUP.md](AWS-SETUP.md).
+AWS needs the exact callback/logout URL allowlists, code grant/scopes, a `/login` broker that returns state and enforces PKCE, and a signed `auth_time`/fresh prompt flow for sensitive actions. Optional admin/sync/password features need an explicit host AdminAuthorization policy, individual feature/attribute allowlists and a pool-scoped IAM execution role. Migration needs a dedicated secret and separately deployed Lambda using the documented request/response mapping. Enabled sync needs queue tables/infrastructure, shared locks and a running worker. Run live staging checks before rollout. See [FEATURES.md](FEATURES.md) and [AWS-SETUP.md](AWS-SETUP.md).
 
 ## Historical compatibility checks (before this feature expansion)
 
@@ -64,7 +68,7 @@ Both graphs use AWS SDK **3.411.0**, JWT **7.2.2** and PHPStan **2.3.7**. The La
 
 The PHP 8.2.36 and PHP 8.6.0 runtimes were downloaded as official Homebrew bottles, SHA-256 verified and run from temporary storage. Their supporting libraries were isolated where required; the system PHP installation was not changed. PHPStan runs sequentially with an explicit 512 MB memory budget because its usual worker coordination needs a restricted local listener and its dependency parsing can exceed PHP's default 128 MB budget.
 
-Those earlier runs predate this feature expansion and are not evidence for the new optional features on every runtime. The intervening four-parameter broker experiment has now been superseded by mandatory state, nonce and PKCE.
+Those earlier runs predate this feature expansion and are not evidence for the new optional features on every runtime. The intervening four-parameter broker experiment has now been superseded by mandatory state and PKCE, with optional strict-mode nonce for direct Cognito.
 
 Tests use real ephemeral 2048-bit RSA signatures, an injected fake clock, Laravel HTTP fakes that reject unexpected calls, and AWS MockHandler responses/errors with fake credentials. No test contacts the shared pool. The independent example smoke check uses its own Composer installation/bootstrap, views/routes, isolated SQLite migrations, resolver and access policy.
 

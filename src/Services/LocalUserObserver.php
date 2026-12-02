@@ -19,7 +19,10 @@ final class LocalUserObserver
 
     public function rolesChanged(object $event): void
     {
-        if (get_class($event->model) === config('cognito.provisioning.model')) {
+        if (config('cognito.sync.roles') !== true) {
+            return;
+        }
+        if (get_class($event->model) === app(LocalUsers::class)->modelClass()) {
             $this->queue($event->model, 'roles');
         }
     }

@@ -72,6 +72,11 @@ final class LocalUserSync
 
     public function sync(string $id, string $kind): void
     {
+        app(SyncContext::class)->outbound($id, fn () => $this->perform($id, $kind));
+    }
+
+    private function perform(string $id, string $kind): void
+    {
         $registration = $kind === 'registration' && $this->settings->get('sync.registration') === true;
         $profile = $kind === 'profile' && $this->settings->get('sync.profile') === true;
         $roleSync = $this->settings->get('sync.roles') === true;

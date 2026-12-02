@@ -59,7 +59,7 @@ The package loads advanced defaults automatically from `vendor/rsl/laravel-cogni
 'roles' => ['preserve' => ['admin']],
 ```
 
-For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. No `UserResolver` / `AccessPolicy` bindings are needed for a standard Eloquent user model: the package supplies both and detects the model from Laravel auth configuration. Existing host overrides remain in place.
+For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. All `web` routes are protected automatically; add `public_routes` or `public_paths` in the host config for public pages. No route middleware edits or new environment flags are required. No `UserResolver` / `AccessPolicy` bindings are needed for a standard Eloquent user model: the package supplies both and detects the model from Laravel auth configuration. Existing host overrides remain in place.
 
 For a standard Laravel app with `users.id` as an unsigned bigint and the usual name/email/password/email_verified_at fields, run `php artisan migrate` once: the package's identity migration is registered automatically. No migration publication or provider changes are required. The default access policy admits active provisioned users from the configured pool. Follow the [application integration guide](APPLICATION-INTEGRATION.md) for custom access rules, UUID/ULID/table schemas, sessions/locks and login/logout UI. Refresh the configuration cache after setting real environment values as described in the README.
 
@@ -88,3 +88,7 @@ The output should include `v0.1.0` or a later tagged release. Confirm an old loc
 Installing `rsl/laravel-cognito` also installs its required `spatie/laravel-permission` dependency if absent. Existing compatible installations are reused. To list it as a direct application requirement too, run `composer require spatie/laravel-permission` in the main Laravel app. There is no runtime shell command or Composer invocation in an HTTP request.
 
 If Spatie is new to the application, publish its config/migration, review the schema, run the migration through deployment, add `Spatie\Permission\Traits\HasRoles` to the application user model and create the intended roles with the correct guard. Do not republish over an existing setup. Complete instructions, role mapping and all optional features are in [FEATURES.md](FEATURES.md).
+
+## Enable roles and sync without editing PHP configuration
+
+Set `COGNITO_ROLE_MAP` to a JSON allowlist and optionally `COGNITO_SYNC_ENABLED=true`, run `php artisan config:clear`, `php artisan cognito:setup`, and `php artisan migrate`. The setup command prepares Spatie's missing files and model trait explicitly. Start the `cognito` queue worker and supply the deployment's scoped IAM role/credentials. Sync authorization and its audit table are built in; no host AdminAuthorization class is needed for the standard sync flow. See [environment feature setup](FEATURES.md#environment-only-role-mapping-and-sync-020-rc6) for independent switches, custom roles and public pages.

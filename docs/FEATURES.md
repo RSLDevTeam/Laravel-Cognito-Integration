@@ -10,6 +10,52 @@ The base package `.env.example` and published `config/cognito.php` contain only 
 
 For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. Empty role-preservation lists replace the defaults rather than retaining privileged role names implicitly.
 
+## Environment-only role mapping and sync (0.2.0-rc.6)
+
+Keep the seven connection values and add only the features needed:
+
+```dotenv
+COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'
+COGNITO_SYNC_ENABLED=true
+```
+
+A nonempty JSON role map automatically enables Cognito-to-Laravel role mapping. Only names in this map can be assigned; unknown token roles cannot create roles. Configured local roles are created as needed in the selected guard. Existing `admin` / `super_admin` roles are preserved and cannot be newly granted from a claim by default.
+
+The sync master switch enables queued local registration/profile sync; when mapping is enabled it also enables mapped-role sync. This is an explicit opt-in to writing the configured pool. A role map alone needs no IAM access. Sync alone needs no Spatie model trait. Nothing writes to Cognito until sync is enabled and a local event/job runs.
+
+Run once in the consuming application after setting the environment:
+
+```sh
+php artisan config:clear
+php artisan cognito:setup
+php artisan migrate
+php artisan queue:work database --queue=cognito
+```
+
+When Spatie roles are enabled, `cognito:setup` publishes missing permission config/migrations without overwriting existing files and adds the fully qualified `HasRoles` trait to the inferred host user model. It is an explicit CLI source change: review/commit the modified model and new migration. It never modifies PHP source during a request or provider boot and never runs migrations itself. Existing Spatie trait use is retained; conflicting custom role methods/properties require a custom adapter instead of being overwritten. UUID/ULID hosts must prepare a compatible Spatie schema before this automatic standard-bigint setup. Restart long-running application/queue workers after setup so they load the model trait.
+
+No `AppServiceProvider` or PHP configuration changes are required for standard sync. The package supplies a sync-only AdminAuthorization policy, enables only required create/update operations and allowlists only profile fields plus the selected custom role attribute. The policy refuses reads/writes outside the sync execution scope and always denies password setting, verification and deletion. Existing custom authorization bindings remain in control. Successful remote sync writes are persisted in `cognito_sync_audits` with local user ID, immutable username, action, attribute names and time, without attribute values or secrets. Its migration is registered automatically when sync is enabled; run normal migrations before starting workers. Remote-success/audit-failure stays a terminal reconciliation case.
+
+AWS credentials/IAM and the queue infrastructure still belong to deployment. Use an execution role or the standard AWS credential chain, grant the configured pool only `ListUsers`, `AdminGetUser`, `AdminCreateUser` (registration) and `AdminUpdateUserAttributes` (updates), and run a worker. The package does not create credentials, IAM policies or AWS custom attributes. It never automatically verifies email or adopts an existing remote identity by email.
+
+Optional environment overrides, only when needed:
+
+| Variable | Default / purpose |
+| --- | --- |
+| `COGNITO_ROLES_ENABLED` | Inferred from a nonempty `COGNITO_ROLE_MAP`; explicit false disables inbound mapping |
+| `COGNITO_ROLE_CLAIM` | `custom:user_role` |
+| `COGNITO_PRESERVE_ROLES` | `admin,super_admin` |
+| `COGNITO_CREATE_MAPPED_ROLES` | True for an environment role map; create only approved local roles |
+| `COGNITO_SYNC_REGISTRATION` / `COGNITO_SYNC_PROFILE` | Inherit the sync master switch; separately overridable |
+| `COGNITO_SYNC_ROLES` | Master switch AND mapping enabled; separately overridable |
+| `COGNITO_SYNC_ROLE_ATTRIBUTE` | `custom:user_role`; must be a custom attribute owned by this application |
+| `COGNITO_QUEUE_CONNECTION` | `database`; `sync.queue` remains `cognito` |
+| `COGNITO_PUBLIC_PATHS` | Comma-separated public URL patterns, e.g. `/,about,legal/*` |
+| `COGNITO_PUBLIC_ROUTES` | Comma-separated public route-name patterns, e.g. `health,public.*` |
+| `COGNITO_PROTECT_WEB_ROUTES` | True; false restores manual middleware selection |
+
+Malformed JSON/role-map values fail configuration rather than silently permitting arbitrary roles. Explicit host PHP configuration and bindings still override package defaults. In older published configs, remove stale default-only `roles`, `sync` or `admin` overrides if you want the new environment-derived defaults; an explicit `COGNITO_ADMIN_ENABLED=false` also continues to deny sync administration. Keep intentionally restrictive overrides.
+
 ## Sign-in URL and security
 
 The browser is redirected to:
@@ -36,7 +82,7 @@ For a **new Spatie installation**, follow its [installation documentation](https
 php artisan vendor:publish --provider="Spatie\Permission\PermissionServiceProvider"
 ```
 
-Review the published migration/config for the host's key types, table names, cache and team settings **before** the normal deployment migration. Add `use Spatie\Permission\Traits\HasRoles;` inside the existing user model (and import/use the trait correctly); do not overwrite that model. Do not repeat publication over an existing permission setup. Seed only deliberately approved roles, with `guard_name` equal to `cognito.guard`; the adapter never creates arbitrary roles from tokens. Permission definitions remain application-owned. Team-enabled hosts must establish the permission team context before sign-in; multi-tenant hosts can implement `RoleAdapter` for their own context rules.
+Review the published migration/config for the host's key types, table names, cache and team settings **before** the normal deployment migration. The explicit `cognito:setup` command can add `HasRoles` to the existing model automatically. Alternatively add that trait manually; do not overwrite the model. Do not repeat publication over an existing permission setup. Seed only deliberately approved roles, with `guard_name` equal to `cognito.guard`; the adapter never creates arbitrary roles from tokens. The environment map enables creation of its approved local roles; PHP-only maps retain explicit pre-creation unless `roles.create_mapped=true`. Permission definitions remain application-owned. Team-enabled hosts must establish the permission team context before sign-in; multi-tenant hosts can implement `RoleAdapter` for their own context rules.
 
 Publish/review the Cognito config and identity migration as described in the README. Configure `config/cognito.php`:
 
@@ -68,15 +114,28 @@ Mapped roles are replaced on each login. Missing/unknown role values remove mana
 
 `COGNITO_BLOCKED_ROLES=student,parent` blocks exact, case-sensitive values from **`custom:user_role`** before any resolver, local writes or login, regardless of the mapping claim. Token values can be comma separated; whitespace is trimmed. `student` matches `student, staff`, but not `Student` or `student-helper`. Malformed non-string role claims fail safely. Existing sessions are not automatically revoked.
 
-## Protect routes
+## Automatic protection and public pages
+
+By default **every route in Laravel's `web` middleware group requires a Cognito-authenticated session**, including unnamed routes and routes already using Laravel's `auth` middleware. No per-route `cognito` middleware or bootstrap/AppServiceProvider changes are needed. Normal web routes can be declared unchanged:
 
 ```php
-Route::middleware(['web', 'cognito'])->group(function () {
-    Route::get('/account', AccountController::class)->name('account');
-});
+Route::get('/account', AccountController::class)->name('account');
 ```
 
-Configure `public_routes` with route-name patterns such as `health` or `public.*`. The middleware requires a session established by the Cognito callback for the configured user/guard; ordinary local login alone is insufficient. JSON requests receive `401 {"error":"cognito_authentication_required"}`. Browser GETs preserve a relative intended URI and redirect to sign-in. Keep login/callback/logout/reauthentication/password endpoints outside a globally applied `cognito` group or explicitly exempt their route names to avoid loops. Use the `web` session middleware for session-based routes; this is not API bearer-token authentication.
+Guest browser GETs preserve their relative path/query and redirect to the package login route. A successful callback returns to that destination. JSON requests on protected web routes receive `401 {"error":"cognito_authentication_required"}`. A local login alone does not satisfy Cognito authentication. Non-web/API routes retain the host's existing authentication.
+
+The package's actual login, callback, logout, signed-out and reauthentication controller actions are exempt automatically, including custom route prefixes/names. This does **not** exempt arbitrary routes named `cognito.*` or URLs under `/cognito/`. The package password routes retain their own recent-authentication, CSRF and rate-limit middleware and support their separately authorized local legacy flow.
+
+Add only needed exceptions to the host's existing `config/cognito.php`:
+
+```php
+'public_routes' => ['health', 'public.*'], // Route-name patterns.
+'public_paths' => ['/', 'about', 'contact', 'legal/*'], // Paths, without query strings.
+```
+
+There are no public pages configured by default. Paths match with or without a leading slash, root is `/`, and `*` is an explicit wildcard. Route-name exceptions are preferable when URLs may change. Exceptions skip Cognito protection only; independent host middleware still applies. No new environment variables are required. After editing exceptions, refresh the normal Laravel config cache.
+
+For an application that deliberately wants manual route selection, set `'protect_web_routes' => false`. Then the existing `->middleware('cognito')` alias protects selected routes as before. This opt-out does not disable an explicitly attached `cognito` middleware. Existing automatic and explicit middleware can coexist.
 
 ## Queued Laravel-to-Cognito sync
 
@@ -90,7 +149,7 @@ COGNITO_QUEUE_CONNECTION=database
 COGNITO_ADMIN_ENABLED=false
 ```
 
-Before enabling, configure the Eloquent model above, the admin authorization binding, individual `admin.features.create` / `update` switches, and `admin.create_attributes` / `update_attributes` allowlists. Typical profile attributes are `email` and `name`; role sync additionally requires the explicitly selected `sync.role_attribute`. Roles use the reverse of `roles.map`; multiple matching remote values are comma separated. The role attribute must exist in the pool and belong to this application. No unrelated app's claim should be writable.
+The environment master switch automatically supplies the sync-only authorization policy and minimal feature/attribute allowlists, using the inferred model. For custom host policies or PHP-only configuration, configure the model, admin authorization binding, individual `admin.features.create` / `update` switches and `admin.create_attributes` / `update_attributes` allowlists explicitly. Typical profile attributes are `email` and `name`; role sync additionally requires the explicitly selected `sync.role_attribute`. Roles use the reverse of `roles.map`; multiple matching remote values are comma separated. The role attribute must exist in the pool and belong to this application. No unrelated app's claim should be writable.
 
 The observer queues on local creation/update after transaction commit. Spatie role attach/detach events queue role-only jobs; the package enables Spatie events when role sync is enabled at boot. Inbound Cognito provisioning/role updates are suppressed from outbound sync. Custom resolvers are also suppressed when called by the callback; direct host imports can wrap operations in `app(SyncContext::class)->inbound(fn () => ...)`. For a custom adapter or bulk SQL changes without model/Spatie events, explicitly dispatch `SyncUser($localId, 'roles')` after commit.
 

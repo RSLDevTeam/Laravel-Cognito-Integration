@@ -34,6 +34,18 @@ Standard Eloquent applications no longer need AppServiceProvider bindings or `pr
 
 The identity migration is registered with the normal `artisan migrate` command. Existing applied migrations with its original filename are not rerun. Review its users table/key assumptions before deployment; publish/adapt custom UUID/ULID migrations before applying, or set `provisioning.load_migrations=false`. No database migration runs on provider boot. Refresh config/routes and normal application workers after deployment.
 
+### Automatic web-route protection
+
+All routes in the web middleware group now require Cognito authentication by default, including previously public home/marketing pages. Configure `public_routes` (route-name patterns) and/or `public_paths` (URL patterns) before rollout for pages intended to stay public. Actual package sign-in/callback/logout/signed-out/reauthentication routes are exempt without a broad prefix bypass. Password routes keep their own sensitive-action middleware. Non-web API routes are unaffected.
+
+Existing `auth` routes redirect to Cognito first, and local-only sessions do not qualify. To retain an earlier manually selected scope, set `protect_web_routes=false`; explicit `cognito` middleware continues working. Refresh config/routes and test guest redirects, exceptions, signed callbacks and logout before deployment.
+
+### Environment-driven roles and sync
+
+A nonempty `COGNITO_ROLE_MAP` now enables inbound role mapping and approved-role creation; `COGNITO_SYNC_ENABLED=true` enables registration/profile sync and, with a role map, role sync. Independent existing switches override the master. Run `cognito:setup` explicitly to prepare Spatie's model trait/config/migration, then normal migrations and worker restart. The command can modify the host user model; review and commit those changes. It preserves existing custom role implementations instead of replacing them.
+
+When sync is enabled, its audit migration is registered and a built-in authorizer permits only the sync scope's create/update/read operations. Custom authorization bindings still take precedence. Missing host authorization no longer blocks the standard sync job; it still blocks general administration, passwords, verification and deletion. Keep IAM permissions scoped to the pool and only required actions. Merge/remove stale published defaults only when deliberately adopting environment-derived settings; explicit restrictive host configuration remains authoritative.
+
 ## 2. Choose the correct update command
 
 ### Existing compatible range, such as ^0.1

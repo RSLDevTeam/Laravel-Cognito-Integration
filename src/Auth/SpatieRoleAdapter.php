@@ -41,7 +41,9 @@ final class SpatieRoleAdapter implements RoleAdapter
         $models = collect();
         try {
             foreach (array_unique($roles) as $role) {
-                $models->push($model::findByName($role, $this->settings->get('guard')));
+                $models->push($this->settings->get('roles.create_mapped') === true
+                    ? $model::findOrCreate($role, $this->settings->get('guard'))
+                    : $model::findByName($role, $this->settings->get('guard')));
             }
         } catch (RoleDoesNotExist) {
             throw new CognitoException('mapped_spatie_role_missing');

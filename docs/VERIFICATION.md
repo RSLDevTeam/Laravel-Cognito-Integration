@@ -1,6 +1,14 @@
 # Verification record — 2 December 2026
 
-## Automatic bindings — current local checks
+## Environment-driven sync and roles — current local checks
+
+Sixteen new tests cover JSON role-map validation, master/independent environment flags, public-page environment lists, automatic allowlisted role creation and privileged-role denial, inferred-model role events, inbound loop suppression, scoped default authorization with forbidden general actions, scope cleanup, real SDK-mocked profile sync with redacted database auditing, and the explicit setup command/model patch. Installer tests verify preserved custom role APIs, idempotent trait insertion, permission publication into an isolated host, and no automatic migration execution. Configuration caching was also exercised with role-map/sync environment values enabled, then cleared.
+
+## Automatic web protection
+
+Ten additional integration cases cover default protection of named/unnamed web routes, JSON errors, priority before existing auth middleware, public route-name/path exceptions, exact package endpoint exclusions, custom prefixes without blanket bypass, independent API routing, local-auth rejection, opt-out with explicit middleware retained, POST intended-destination preservation, and a full signed login/logout cycle. The independent example smoke check now verifies automatic account redirects and an explicitly public home page with config/routes cached. Password-form authentication/CSRF/recent-auth tests continue passing under automatic protection.
+
+## Automatic bindings
 
 New integration tests exercise default contracts and model inference, full signed login without host bindings, name fallback, disabled/soft-deleted denial before profile updates, explicit/custom binding precedence, non-Eloquent provider rejection, denied administration without a host authorizer, automatic migration discovery through `artisan migrate`, and optional sync using the inferred model. Existing custom example bindings continue to work.
 
@@ -14,7 +22,7 @@ Broker mode now matches WordPress request fields: state is retained, and PKCE ch
 
 ## Full package integration — local checks
 
-- **199 tests, 632 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
+- **225 tests, 757 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
 - Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state and direct-mode S256 PKCE/nonce, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state fails in both modes; missing nonce fails when requested; token exchange includes `code_verifier` only for PKCE-enabled attempts.
 - New integration tests use real SQLite tables, Spatie roles and Laravel hashing: configurable provisioning, stable subject links, email collision rejection, blocked-role case/whitespace/comma semantics, rejection before custom resolver/writes, managed-role removal, privileged-role preservation and transaction rollback.
 - Middleware tests distinguish local sessions from Cognito sessions, browser redirects from JSON 401s, and public route exceptions. First-account fallback redirect and a full signed callback are tested.
@@ -24,7 +32,7 @@ Broker mode now matches WordPress request fields: state is retained, and PKCE ch
 
 | Check | Result |
 | --- | --- |
-| Full package + example integration PHPUnit suite | Passed: 199 tests / 632 assertions |
+| Full package + example integration PHPUnit suite | Passed: 225 tests / 757 assertions |
 | Pint formatting | Passed |
 | PHPStan level 5, PHP 8.2 target, package + example | Passed, no baseline/suppressions |
 | Root and standalone example Composer validation | Both passed with `--strict` |
@@ -38,7 +46,7 @@ The current feature expansion has not been rerun against the historical PHP 8.2 
 
 ## Remaining deployment setup
 
-Standard Eloquent applications use automatic resolver/policy/model discovery and the identity migration registered with artisan migrate. Review schema/key compatibility before applying it. Custom admission rules can override AccessPolicy. Spatie HasRoles, permission migrations and pre-created guard-specific roles are needed only when role mapping is enabled. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
+Standard Eloquent applications use automatic resolver/policy/model discovery and the identity migration registered with artisan migrate. Review schema/key compatibility before applying it. Custom admission rules can override AccessPolicy. Spatie HasRoles and permission tables are needed only when role mapping is enabled; the explicit cognito:setup command prepares standard models/migrations. Environment-mapped approved roles can be created automatically. Sync needs the audit migration, queue worker and scoped IAM credentials; its built-in authorization policy needs no host binding for standard sync. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
 
 AWS needs the exact callback/logout URL allowlists, code grant/scopes, a `/login` broker that returns state and authenticates its confidential client, and a signed `auth_time`/fresh prompt flow for sensitive actions. Optional admin/sync/password features need an explicit host AdminAuthorization policy, individual feature/attribute allowlists and a pool-scoped IAM execution role. Migration needs a dedicated secret and separately deployed Lambda using the documented request/response mapping. Enabled sync needs queue tables/infrastructure, shared locks and a running worker. Run live staging checks before rollout. See [FEATURES.md](FEATURES.md) and [AWS-SETUP.md](AWS-SETUP.md).
 

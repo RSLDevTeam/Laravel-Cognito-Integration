@@ -1,6 +1,19 @@
 <?php
 
 use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Support\EnvironmentOptions;
+
+$roleMap = EnvironmentOptions::roleMap(env('COGNITO_ROLE_MAP', '{}'));
+$rolesEnabled = (bool) env('COGNITO_ROLES_ENABLED', $roleMap !== []);
+$syncEnabled = (bool) env('COGNITO_SYNC_ENABLED', false);
+$registration = (bool) env('COGNITO_SYNC_REGISTRATION', $syncEnabled);
+$profile = (bool) env('COGNITO_SYNC_PROFILE', $syncEnabled);
+$roleSync = (bool) env('COGNITO_SYNC_ROLES', $syncEnabled && $rolesEnabled);
+$roleAttribute = env('COGNITO_SYNC_ROLE_ATTRIBUTE', 'custom:user_role');
+if ($roleSync && (! is_string($roleAttribute) || ! preg_match('/^custom:[A-Za-z0-9_]+$/D', $roleAttribute))) {
+    throw new CognitoException('invalid_sync_role_attribute');
+}
 
 // Internal defaults; applications publish only config/cognito.php.
 // Existing advanced environment overrides remain supported for upgraded applications.
@@ -28,7 +41,9 @@ return [
     // Optional overrides: defaults are EloquentUserResolver and EloquentAccessPolicy.
     'user_resolver' => null,
     'first_login_redirect' => env('COGNITO_FIRST_LOGIN_REDIRECT'),
-    'public_routes' => [], // Route-name patterns, e.g. health or public.*
+    'protect_web_routes' => (bool) env('COGNITO_PROTECT_WEB_ROUTES', true), // Automatic web-group protection; false restores manual opt-in.
+    'public_paths' => EnvironmentOptions::strings(env('COGNITO_PUBLIC_PATHS', '')), // URL paths/patterns, e.g. '/', 'about', 'legal/*'.
+    'public_routes' => EnvironmentOptions::strings(env('COGNITO_PUBLIC_ROUTES', '')), // Route-name patterns, e.g. health or public.*
     'blocked_roles' => array_values(array_filter(array_map('trim', explode(',', env('COGNITO_BLOCKED_ROLES', ''))), fn ($v) => $v !== '')),
     'provisioning' => [
         'model' => null, // Infer from the configured guard's Eloquent user provider.
@@ -38,9 +53,10 @@ return [
         'columns' => ['email' => 'email', 'username' => null, 'name' => 'name', 'verified_at' => 'email_verified_at', 'disabled' => null],
     ],
     'roles' => [
-        'enabled' => false, 'claim' => 'custom:user_role', 'map' => [],
+        'enabled' => $rolesEnabled, 'claim' => env('COGNITO_ROLE_CLAIM', 'custom:user_role'), 'map' => $roleMap,
+        'create_mapped' => (bool) env('COGNITO_CREATE_MAPPED_ROLES', $roleMap !== []),
         'adapter' => SpatieRoleAdapter::class, // RoleAdapter for the host permissions system.
-        'preserve' => ['admin', 'super_admin'],
+        'preserve' => EnvironmentOptions::strings(env('COGNITO_PRESERVE_ROLES', 'admin,super_admin')),
     ],
     'migration' => [
         'enabled' => (bool) env('COGNITO_MIGRATION_ENABLED', false),
@@ -49,10 +65,10 @@ return [
         'requests_per_minute' => 30,
     ],
     'sync' => [
-        'registration' => (bool) env('COGNITO_SYNC_REGISTRATION', false),
-        'profile' => (bool) env('COGNITO_SYNC_PROFILE', false),
-        'roles' => (bool) env('COGNITO_SYNC_ROLES', false),
-        'role_attribute' => 'custom:user_role',
+        'registration' => $registration,
+        'profile' => $profile,
+        'roles' => $roleSync,
+        'role_attribute' => $roleAttribute,
         'connection' => env('COGNITO_QUEUE_CONNECTION', 'database'), 'queue' => 'cognito',
     ],
     'password' => [
@@ -63,16 +79,16 @@ return [
     ],
     'access_policy' => null,
     'admin' => [
-        'enabled' => (bool) env('COGNITO_ADMIN_ENABLED', false),
+        'enabled' => (bool) env('COGNITO_ADMIN_ENABLED', $registration || $profile || $roleSync),
         'authorization' => null, // Host AdminAuthorization implementation; deny if missing.
         'features' => [
-            'create' => false, 'update' => false, 'delete_attributes' => false,
+            'create' => $registration, 'update' => $registration || $profile || $roleSync, 'delete_attributes' => false,
             'confirm_signup' => false, 'set_password' => false, 'delete_identity' => false,
             'verify_email' => false,
         ],
         // Empty allowlists deliberately deny attribute changes by default.
-        'create_attributes' => [],
-        'update_attributes' => [],
+        'create_attributes' => $registration ? ['email', 'name'] : [],
+        'update_attributes' => array_merge(($registration || $profile) ? ['email', 'name'] : [], $roleSync ? [$roleAttribute] : []),
         'delete_attributes' => [],
     ],
 ];

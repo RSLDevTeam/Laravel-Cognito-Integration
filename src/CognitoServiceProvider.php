@@ -4,17 +4,23 @@ namespace RSL\LaravelCognito;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
+use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
 use RSL\LaravelCognito\Auth\EloquentAccessPolicy;
 use RSL\LaravelCognito\Auth\EloquentUserResolver;
+use RSL\LaravelCognito\Auth\SyncAdminAuthorization;
+use RSL\LaravelCognito\Console\SetupCommand;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
 use RSL\LaravelCognito\Contracts\AdminAuthorization;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Http\Middleware\ProtectWebRoutes;
 use RSL\LaravelCognito\Http\Middleware\RequireCognito;
 use RSL\LaravelCognito\Services\CognitoAdminService;
 use RSL\LaravelCognito\Services\LocalUserObserver;
@@ -41,6 +47,9 @@ final class CognitoServiceProvider extends ServiceProvider
         foreach ([UserResolver::class => ['user_resolver', EloquentUserResolver::class], AccessPolicy::class => ['access_policy', EloquentAccessPolicy::class], AdminAuthorization::class => ['admin.authorization', null]] as $contract => [$key, $default]) {
             $this->app->bindIf($contract, function ($app) use ($key, $contract, $default) {
                 $class = $app['config']->get('cognito.'.$key) ?? $default;
+                if ($contract === AdminAuthorization::class && $class === null && ($app['config']->get('cognito.sync.registration') || $app['config']->get('cognito.sync.profile') || $app['config']->get('cognito.sync.roles'))) {
+                    $class = SyncAdminAuthorization::class;
+                }
                 if (! is_string($class) || ! is_a($class, $contract, true)) {
                     throw new CognitoException('missing_binding_'.$key);
                 }
@@ -75,7 +84,19 @@ final class CognitoServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if ($this->app->runningInConsole()) {
+            $this->commands([SetupCommand::class]);
+        }
         $this->app['router']->aliasMiddleware('cognito', RequireCognito::class);
+        $this->app['router']->pushMiddlewareToGroup('web', ProtectWebRoutes::class);
+        // Keep registration after the host kernel applies its middleware groups,
+        // including applications bootstrapped from cached routes or Artisan.
+        $this->callAfterResolving(HttpKernelContract::class, function ($kernel) {
+            if ($kernel instanceof HttpKernel) {
+                $kernel->appendMiddlewareToGroup('web', ProtectWebRoutes::class);
+                $kernel->addToMiddlewarePriorityBefore(AuthenticatesRequests::class, ProtectWebRoutes::class);
+            }
+        });
         RateLimiter::for('cognito-migration', fn ($request) => Limit::perMinute((int) config('cognito.migration.requests_per_minute', 30))->by($request->ip()));
         RateLimiter::for('cognito-password', fn ($request) => Limit::perMinute((int) config('cognito.password.requests_per_minute', 5))->by((string) ($request->user(config('cognito.guard'))?->getAuthIdentifier() ?? $request->ip())));
         if (config('cognito.sync.roles')) {
@@ -83,6 +104,9 @@ final class CognitoServiceProvider extends ServiceProvider
         }
         foreach ([RoleAttached::class, RoleDetached::class] as $event) {
             $this->app['events']->listen($event, [LocalUserObserver::class, 'rolesChanged']);
+        }
+        if (config('cognito.sync.registration') || config('cognito.sync.profile') || config('cognito.sync.roles')) {
+            $this->loadMigrationsFrom(__DIR__.'/../database/migrations/sync');
         }
         if (config('cognito.provisioning.load_migrations')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');

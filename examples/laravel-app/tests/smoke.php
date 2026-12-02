@@ -39,6 +39,8 @@ try {
     (require __DIR__.'/../database/migrations/2026_12_01_000001_create_cognito_identities.php')->up();
     $home = $kernel->handle(Request::create('/', 'GET'));
     $assert($home->getStatusCode() === 200 && str_contains($home->getContent(), 'Cognito example'), 'Home page did not render');
+    $account = $kernel->handle(Request::create('/account', 'GET'));
+    $assert($account->getStatusCode() === 302 && parse_url($account->headers->get('Location'), PHP_URL_PATH) === '/cognito/login', 'Account did not automatically redirect to Cognito');
     $landing = $kernel->handle(Request::create('/cognito/signed-out', 'GET'));
     $assert($landing->getStatusCode() === 200, 'Public signed-out page failed');
     $login = $kernel->handle(Request::create('/cognito/login', 'GET'));

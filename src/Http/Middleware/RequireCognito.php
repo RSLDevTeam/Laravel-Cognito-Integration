@@ -17,6 +17,11 @@ final class RequireCognito
                 return $next($request);
             }
         }
+        foreach ($this->settings->get('public_paths', []) as $pattern) {
+            if (is_string($pattern) && $pattern !== '' && $request->is($pattern === '/' ? '/' : ltrim($pattern, '/'))) {
+                return $next($request);
+            }
+        }
         $guard = $this->settings->get('guard');
         $user = $request->user($guard);
         $proof = $request->hasSession() ? $request->session()->get('cognito.authenticated') : null;

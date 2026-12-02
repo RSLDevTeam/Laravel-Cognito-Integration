@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0-rc.6 — environment-driven roles, sync and automatic route protection
+
+- Enable role mapping from a JSON environment allowlist and queued sync from one master switch, with independent overrides and automatic mapped-role creation.
+- Add explicit cognito:setup for Spatie model/config/migration preparation, scoped built-in sync authorization and durable redacted sync audit records. Preserve custom bindings and keep password/verification/deletion denied.
+- Fix role-change sync for inferred host models and support public-page configuration through environment lists.
+
+- Protect every web-group route with Cognito authentication by default, ordered ahead of ordinary auth middleware; preserve intended destinations and JSON 401 responses.
+- Exempt actual package authentication endpoints and separately protected password routes without broadly opening the Cognito URL/name prefix.
+- Support route-name/path public exceptions and an automatic-protection opt-out; leave non-web API authentication unchanged. Keep the seven-value environment setup.
+
 ## 0.2.0-rc.5 — automatic Laravel integration
 
 - Automatically bind the Eloquent resolver and active-user policy when the application supplies no override; infer the user model from the configured Laravel guard.

@@ -8,7 +8,7 @@ The RSL sign-in interface may be self-hosted; user-pool identity and token signi
 
 ## Supported versions
 
-Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. Spatie Laravel Permission is a required Composer dependency and is automatically installed into consuming Laravel applications if missing. No authentication starter kit, Sanctum or API JWT package is required. Publish Spatie’s tables, add `HasRoles` to your user model and define the mapped roles before enabling role mapping; see [setup](docs/FEATURES.md).
+Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. Spatie Laravel Permission is a required Composer dependency and is automatically installed into consuming Laravel applications if missing. No authentication starter kit, Sanctum or API JWT package is required. Use `php artisan cognito:setup` to prepare Spatie’s model trait/migrations, then run migrations; an environment role map enables creation of its approved local roles; see [setup](docs/FEATURES.md).
 
 The committed package and example lockfiles use a PHP 8.2-compatible Laravel 12 dependency set. Development tooling resolves compatible versions: Testbench 10 / PHPUnit 11 for the PHP 8.2 baseline, and Testbench 11 / a compatible PHPUnit release for Laravel 13. Composer's root `config.platform.php=8.2.0` keeps baseline updates installable on PHP 8.2 even when dependencies are resolved using a newer development machine; this root-only setting does not restrict consuming applications to Laravel 12.
 
@@ -92,6 +92,19 @@ If your app expects a route named `login`, register a local alias redirect to `c
 
 Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no general administration routes. Optional password routes require authentication, recent authentication, CSRF and rate limiting.
 
+## Automatic web-route protection
+
+All routes in Laravel's `web` middleware group require Cognito login by default. No route-by-route middleware or bootstrap changes are needed. Guests redirect to sign-in and return to the original relative URL after login; JSON requests receive 401. The package's real Cognito endpoints are exempt, while password endpoints keep their own recent-authentication protection. Non-web/API routes retain their existing authentication.
+
+Add optional public-page exceptions to your host `config/cognito.php`:
+
+```php
+'public_routes' => ['health', 'public.*'],
+'public_paths' => ['/', 'about', 'legal/*'],
+```
+
+A URL merely starting with `/cognito/` is not automatically public. To restore manual protection, set `'protect_web_routes' => false` and attach the existing `cognito` middleware only where needed. See [public-page setup](docs/FEATURES.md#automatic-protection-and-public-pages).
+
 ## Session, locks, cookies and cache
 
 The package permits **server-side** `file`, `database` and `redis` session drivers. It requires a `file`, `database` or `redis` lock store and holds the Laravel session lock before session read, through one-time consumption, code redemption and response save. `cookie` and process-local `array` sessions/locks are rejected for login. The package's own routes block for 120 seconds, waiting up to 10 seconds.
@@ -137,6 +150,19 @@ The example contains no password login, registration or reset routes. Its random
 
 `AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. This historical example mapper is separate from the new built-in `RoleRules` / `SpatieRoleAdapter` integration. Enable the built-in Eloquent resolver and configure the role allowlist to persist roles during provisioning; see [optional features](docs/FEATURES.md).
 
+## Optional roles and user sync through .env
+
+Add these to the seven connection settings to enable the standard integration without PHP config/provider edits:
+
+```dotenv
+COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'
+COGNITO_SYNC_ENABLED=true
+```
+
+Run `php artisan config:clear`, `php artisan cognito:setup`, then `php artisan migrate` and start the `cognito` queue worker. The explicit setup command adds Spatie's trait to the host model and publishes missing permission files; it does not run migrations or edit source during requests. Only configured mapped roles can be created/assigned. Sync automatically receives scoped create/update authorization and durable redacted audit records; general administration/password/verification/deletion remain denied. AWS IAM credentials/permissions and queue infrastructure are still required for outbound sync. See [environment setup](docs/FEATURES.md#environment-only-role-mapping-and-sync-020-rc6).
+
+Public-page exceptions can also be set with `COGNITO_PUBLIC_PATHS=/,about,legal/*` and `COGNITO_PUBLIC_ROUTES=health,public.*`. Advanced PHP overrides remain supported; no additional environment setting is required for basic login.
+
 ## Administration API
 
 Administration is opt-in and lazily constructed. OAuth login never needs IAM credentials. Enable `cognito.admin.enabled`, bind `AdminAuthorization` or set its class in `cognito.admin.authorization`, then resolve `CognitoAdminService`. The default AWS chain supports execution roles, profiles and temporary credentials (`AWS_ACCESS_KEY_ID`, **`AWS_SECRET_ACCESS_KEY`**, `AWS_SESSION_TOKEN`). IAM credentials differ from an OAuth app-client secret. No empty credential array is built.
@@ -156,7 +182,7 @@ Administration is opt-in and lazily constructed. OAuth login never needs IAM cre
 | `deleteIdentity($username)` | Global shared identity deletion, disabled by default |
 | `verifyEmail($username, $expectedSub, $expectedEmail)` | Separate authorized action with fresh identity/email checks and host audit |
 
-All reads and writes call host `AdminAuthorization::authorize()`. Each write additionally requires the matching `admin.features` switch; attribute writes/deletions require their configured allowlists. No attributes are writable by default. Never put another app's authorization claim in the allowlist. Verification flags cannot be set through ordinary create/update APIs. Changed email/phone values are explicitly marked unverified. Manual email verification rechecks immutable subject and current email and calls the host audit hook. A remote change between the read and write is not conditional/atomic in Cognito: hosts must serialize controlled edits and account for external writers.
+All reads and writes call `AdminAuthorization::authorize()`. Environment-enabled sync supplies a scope-limited built-in policy; general administration still requires an explicitly authorized host implementation. Each write additionally requires the matching `admin.features` switch; attribute writes/deletions require their configured allowlists. No attributes are writable by default. Never put another app's authorization claim in the allowlist. Verification flags cannot be set through ordinary create/update APIs. Changed email/phone values are explicitly marked unverified. Manual email verification rechecks immutable subject and current email and calls the host audit hook. A remote change between the read and write is not conditional/atomic in Cognito: hosts must serialize controlled edits and account for external writers.
 
 `RemoteUser` contains immutable username, attribute strings, enabled state and status. `CognitoException::reason` distinguishes `not_found`, `ambiguous_identity`, `identity_collision`, `permission_denied`, `throttled`, `temporary_failure`, `validation_conflict`, disabled features and invalid configuration. Only genuine not-found maps to null. Host authorization failures propagate. No outage is treated as permission to provision. No API infers identity providers from underscores or resets a password during account lookup/linking.
 

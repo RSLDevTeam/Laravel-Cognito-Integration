@@ -2,8 +2,6 @@
 
 namespace RSL\LaravelCognito\Tests;
 
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
@@ -93,15 +91,8 @@ final class RoleSetupScreenTest extends TestCase
 
     public function test_temporary_setup_access_still_requires_csrf_for_mutations(): void
     {
-        foreach ([ValidateCsrfToken::class, VerifyCsrfToken::class] as $middleware) {
-            $this->app->bind($middleware, fn ($app) => new class($app, $app['encrypter']) extends ValidateCsrfToken
-            {
-                protected function runningUnitTests()
-                {
-                    return false;
-                }
-            });
-        }
+        // Exercise the framework's actual production middleware on Laravel 12 and 13.
+        $this->app->instance('env', 'local');
         $token = app(RoleSetupLink::class)->issue();
         $this->get('/cognito/role-setup?setup_token='.$token)->assertRedirect();
         $this->post('/cognito/role-setup', ['mappings' => []])->assertStatus(419);

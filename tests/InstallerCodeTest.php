@@ -3,8 +3,6 @@
 namespace RSL\LaravelCognito\Tests;
 
 use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
-use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Support\Facades\Route;
 use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\RoleSetupLink;
@@ -100,15 +98,8 @@ final class InstallerCodeTest extends TestCase
 
     public function test_unlock_requires_csrf_and_the_code_never_goes_in_a_redirect_url(): void
     {
-        foreach ([ValidateCsrfToken::class, VerifyCsrfToken::class] as $middleware) {
-            $this->app->bind($middleware, fn ($app) => new class($app, $app['encrypter']) extends ValidateCsrfToken
-            {
-                protected function runningUnitTests()
-                {
-                    return false;
-                }
-            });
-        }
+        // Exercise the framework's actual production middleware on Laravel 12 and 13.
+        $this->app->instance('env', 'local');
         $code = $this->install();
         $this->get('/cognito/setup')->assertOk();
         $this->post('/cognito/setup', ['installer_code' => $code])->assertStatus(419);

@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.2.0-rc.7 — website installer and encrypted sync configuration
+## 0.2.0-rc.8 — website installer and encrypted sync configuration
 
 - Show a website setup button after installation or a package update, unlocked without login by a private installer code printed during package discovery. Revoke installer access when settings and role mapping are saved.
 - Add the standard 12-role seeder, explicit role-support preparation, reviewed database migrations, role seeding and Cognito-to-local role selection to the protected setup screen.
 - Configure Cognito sync, AWS region/user pool, registration/profile triggers and custom role-sync destination through the website. Encrypt saved access/secret keys with Laravel's application key and keep them out of forms, configuration caches and queue payloads.
 - Offer request-based sync after database commit without a queue worker, alongside existing background sync. Preserve local changes on request-sync failure, log redacted diagnostics and skip rolled-back changes.
 - Preserve private single-use setup links as a fallback, renew expired unfinished setup, rate-limit installer-code entry and bind migration execution to the reviewed pending files.
+- Verify CSRF protection against the framework's actual production middleware on both Laravel 12 and 13.
 
 ## 0.2.0-rc.6 — environment-driven roles, sync and automatic route protection
 

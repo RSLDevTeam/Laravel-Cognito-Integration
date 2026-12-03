@@ -3,7 +3,9 @@
 namespace RSL\LaravelCognito\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
 use RSL\LaravelCognito\Jobs\SyncUser;
+use Throwable;
 
 final class LocalUserObserver
 {
@@ -19,7 +21,7 @@ final class LocalUserObserver
 
     public function rolesChanged(object $event): void
     {
-        if (config('cognito.sync.roles') !== true) {
+        if (app(Settings::class)->get('sync.roles') !== true) {
             return;
         }
         if (get_class($event->model) === app(LocalUsers::class)->modelClass()) {
@@ -34,6 +36,19 @@ final class LocalUserObserver
         }
         $settings = app(Settings::class);
         if ($settings->get('sync.'.$kind) !== true && ! ($kind === 'profile' && $settings->get('sync.roles') === true)) {
+            return;
+        }
+        if ($settings->get('sync.execution') === 'request') {
+            $id = (string) $user->getKey();
+            $user->getConnection()->afterCommit(function () use ($id, $kind) {
+                try {
+                    app(LocalUserSync::class)->sync($id, $kind);
+                } catch (Throwable) {
+                    // Exception details can contain credentials or remote profile values.
+                    Log::warning('Cognito sync during request failed. The local change was retained; no background retry was scheduled.', ['local_user_id' => $id, 'kind' => $kind]);
+                }
+            });
+
             return;
         }
         SyncUser::dispatch((string) $user->getKey(), $kind)->onConnection($settings->get('sync.connection'))->onQueue($settings->get('sync.queue'))->afterCommit();

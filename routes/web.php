@@ -2,10 +2,23 @@
 
 use Illuminate\Support\Facades\Route;
 use RSL\LaravelCognito\Http\Controllers\AuthenticationController;
+use RSL\LaravelCognito\Http\Controllers\InstallerSetupController;
 use RSL\LaravelCognito\Http\Controllers\PasswordController;
+use RSL\LaravelCognito\Http\Controllers\RoleSetupController;
 use RSL\LaravelCognito\Http\Middleware\RecentAuthentication;
+use RSL\LaravelCognito\Http\Middleware\RoleSetupAccess;
 
 Route::middleware('web')->prefix(config('cognito.routes.prefix'))->name(config('cognito.routes.name_prefix'))->group(function () {
+    Route::get('setup', [InstallerSetupController::class, 'show'])->name('setup');
+    Route::post('setup', [InstallerSetupController::class, 'unlock'])->middleware('throttle:cognito-installer')->name('setup.unlock');
+    Route::middleware(RoleSetupAccess::class)->group(function () {
+        Route::get('role-setup', [RoleSetupController::class, 'show'])->name('role-setup');
+        Route::post('role-setup/publish', [RoleSetupController::class, 'publish'])->name('role-setup.publish');
+        Route::post('role-setup/prepare', [RoleSetupController::class, 'prepare'])->name('role-setup.prepare');
+        Route::post('role-setup/migrate', [RoleSetupController::class, 'migrate'])->name('role-setup.migrate');
+        Route::post('role-setup/seed', [RoleSetupController::class, 'seed'])->name('role-setup.seed');
+        Route::post('role-setup', [RoleSetupController::class, 'save'])->name('role-setup.save');
+    });
     // Hold the session lock for the complete callback, including network and local resolution.
     Route::get('login', [AuthenticationController::class, 'login'])->block(120, 10)->name('login');
     Route::get('callback', [AuthenticationController::class, 'callback'])->block(120, 10)->name('callback');

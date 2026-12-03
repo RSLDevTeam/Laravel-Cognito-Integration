@@ -6,7 +6,7 @@ use ReflectionClass;
 use RSL\LaravelCognito\Exceptions\CognitoException;
 use Spatie\Permission\Traits\HasRoles;
 
-/** Invoked only by the explicit setup command, never during application boot or login. */
+/** Invoked by explicit console or installer setup actions, never during boot or login. */
 final class RoleModelSetup
 {
     public function install(string $class): bool

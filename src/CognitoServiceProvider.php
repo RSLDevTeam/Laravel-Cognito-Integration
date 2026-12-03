@@ -4,6 +4,7 @@ namespace RSL\LaravelCognito;
 
 use Aws\CognitoIdentityProvider\CognitoIdentityProviderClient;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
@@ -14,6 +15,7 @@ use Illuminate\Support\ServiceProvider;
 use Psr\Clock\ClockInterface;
 use RSL\LaravelCognito\Auth\EloquentAccessPolicy;
 use RSL\LaravelCognito\Auth\EloquentUserResolver;
+use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
 use RSL\LaravelCognito\Auth\SyncAdminAuthorization;
 use RSL\LaravelCognito\Console\SetupCommand;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
@@ -25,8 +27,11 @@ use RSL\LaravelCognito\Http\Middleware\RequireCognito;
 use RSL\LaravelCognito\Services\CognitoAdminService;
 use RSL\LaravelCognito\Services\LocalUserObserver;
 use RSL\LaravelCognito\Services\LocalUsers;
+use RSL\LaravelCognito\Services\RoleSetup;
+use RSL\LaravelCognito\Services\RoleSetupLink;
 use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\SyncContext;
+use RSL\LaravelCognito\Services\SyncSetup;
 use RSL\LaravelCognito\Services\SystemClock;
 use Spatie\Permission\Events\RoleAttached;
 use Spatie\Permission\Events\RoleDetached;
@@ -47,7 +52,8 @@ final class CognitoServiceProvider extends ServiceProvider
         foreach ([UserResolver::class => ['user_resolver', EloquentUserResolver::class], AccessPolicy::class => ['access_policy', EloquentAccessPolicy::class], AdminAuthorization::class => ['admin.authorization', null]] as $contract => [$key, $default]) {
             $this->app->bindIf($contract, function ($app) use ($key, $contract, $default) {
                 $class = $app['config']->get('cognito.'.$key) ?? $default;
-                if ($contract === AdminAuthorization::class && $class === null && ($app['config']->get('cognito.sync.registration') || $app['config']->get('cognito.sync.profile') || $app['config']->get('cognito.sync.roles'))) {
+                $settings = $app->make(Settings::class);
+                if ($contract === AdminAuthorization::class && $class === null && ($settings->get('sync.registration') || $settings->get('sync.profile') || $settings->get('sync.roles'))) {
                     $class = SyncAdminAuthorization::class;
                 }
                 if (! is_string($class) || ! is_a($class, $contract, true)) {
@@ -65,7 +71,13 @@ final class CognitoServiceProvider extends ServiceProvider
             }
             $settings->issuer();
 
-            return new CognitoAdminService(new CognitoIdentityProviderClient(['region' => $settings->get('region'), 'version' => 'latest', 'http' => ['connect_timeout' => 3, 'timeout' => 10], 'retries' => 0]), $settings, $app->make(AdminAuthorization::class));
+            $options = ['region' => $settings->get('region'), 'version' => 'latest', 'http' => ['connect_timeout' => 3, 'timeout' => 10], 'retries' => 0];
+            $credentials = $app->make(SyncSetup::class)->credentials();
+            if ($credentials !== null) {
+                $options['credentials'] = $credentials;
+            }
+
+            return new CognitoAdminService(new CognitoIdentityProviderClient($options), $settings, $app->make(AdminAuthorization::class));
         });
     }
 
@@ -86,6 +98,18 @@ final class CognitoServiceProvider extends ServiceProvider
     {
         if ($this->app->runningInConsole()) {
             $this->commands([SetupCommand::class]);
+            $this->app['events']->listen(CommandFinished::class, function (CommandFinished $event) {
+                if ($event->command === 'package:discover' && $event->exitCode === 0
+                    && config('cognito.routes.enabled') && config('cognito.roles.adapter') === SpatieRoleAdapter::class
+                    && ! config('permission.teams')) {
+                    $code = $this->app->make(RoleSetupLink::class)->ensureForVersion($this->app->make(RoleSetup::class)->version());
+                    if ($code !== null) {
+                        $event->output->writeln('<info>Cognito role setup: '.route(config('cognito.routes.name_prefix').'setup').'</info>');
+                        $event->output->writeln('<info>Installer code: '.$code.'</info>');
+                        $event->output->writeln('Keep this code private. It stops working when the role mapping is saved.');
+                    }
+                }
+            });
         }
         $this->app['router']->aliasMiddleware('cognito', RequireCognito::class);
         $this->app['router']->pushMiddlewareToGroup('web', ProtectWebRoutes::class);
@@ -98,21 +122,24 @@ final class CognitoServiceProvider extends ServiceProvider
             }
         });
         RateLimiter::for('cognito-migration', fn ($request) => Limit::perMinute((int) config('cognito.migration.requests_per_minute', 30))->by($request->ip()));
+        RateLimiter::for('cognito-installer', fn ($request) => Limit::perMinute(5)->by((string) $request->ip()));
         RateLimiter::for('cognito-password', fn ($request) => Limit::perMinute((int) config('cognito.password.requests_per_minute', 5))->by((string) ($request->user(config('cognito.guard'))?->getAuthIdentifier() ?? $request->ip())));
-        if (config('cognito.sync.roles')) {
+        $settings = $this->app->make(Settings::class);
+        $syncEnabled = $settings->get('sync.registration') || $settings->get('sync.profile') || $settings->get('sync.roles');
+        if ($settings->get('sync.roles')) {
             config(['permission.events_enabled' => true]);
         }
         foreach ([RoleAttached::class, RoleDetached::class] as $event) {
             $this->app['events']->listen($event, [LocalUserObserver::class, 'rolesChanged']);
         }
-        if (config('cognito.sync.registration') || config('cognito.sync.profile') || config('cognito.sync.roles')) {
+        if ($syncEnabled || config('cognito.provisioning.load_migrations')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations/sync');
         }
         if (config('cognito.provisioning.load_migrations')) {
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         }
         $model = config('cognito.provisioning.model');
-        if ($model === null && (config('cognito.sync.registration') || config('cognito.sync.profile') || config('cognito.sync.roles'))) {
+        if ($model === null && $syncEnabled) {
             $model = $this->app->make(LocalUsers::class)->modelClass();
         }
         if (is_string($model) && is_subclass_of($model, Model::class)) {
@@ -127,6 +154,7 @@ final class CognitoServiceProvider extends ServiceProvider
         }
         $this->publishes([__DIR__.'/../config/cognito.php' => config_path('cognito.php')], 'cognito-config');
         $this->publishes([__DIR__.'/../resources/views' => resource_path('views/vendor/cognito')], 'cognito-views');
+        $this->publishes([__DIR__.'/../database/seeders/RoleSeeder.php' => database_path('seeders/RoleSeeder.php')], 'cognito-seeders');
         $this->publishes([__DIR__.'/../database/migrations/2026_12_01_000001_create_cognito_identities.php' => database_path('migrations/2026_12_01_000001_create_cognito_identities.php')], 'cognito-migrations');
     }
 }

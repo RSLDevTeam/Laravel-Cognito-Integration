@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Http;
 use RSL\LaravelCognito\Contracts\AccessPolicy;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Data\VerifiedIdentity;
+use RSL\LaravelCognito\Services\RoleSetupLink;
 
 // Independent smoke test using this example's own Composer installation and bootstrap.
 require __DIR__.'/../vendor/autoload.php';
@@ -40,7 +41,11 @@ try {
     $home = $kernel->handle(Request::create('/', 'GET'));
     $assert($home->getStatusCode() === 200 && str_contains($home->getContent(), 'Cognito example'), 'Home page did not render');
     $account = $kernel->handle(Request::create('/account', 'GET'));
-    $assert($account->getStatusCode() === 302 && parse_url($account->headers->get('Location'), PHP_URL_PATH) === '/cognito/login', 'Account did not automatically redirect to Cognito');
+    if (app(RoleSetupLink::class)->installerPending()) {
+        $assert($account->getStatusCode() === 200 && str_contains($account->getContent(), 'Set up Cognito role mapping') && str_contains($account->getContent(), 'Sign in to continue'), 'Pending installer setup did not offer setup and sign-in choices');
+    } else {
+        $assert($account->getStatusCode() === 302 && parse_url($account->headers->get('Location'), PHP_URL_PATH) === '/cognito/login', 'Account did not automatically redirect to Cognito');
+    }
     $landing = $kernel->handle(Request::create('/cognito/signed-out', 'GET'));
     $assert($landing->getStatusCode() === 200, 'Public signed-out page failed');
     $login = $kernel->handle(Request::create('/cognito/login', 'GET'));

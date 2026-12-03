@@ -2,6 +2,8 @@
 
 namespace RSL\LaravelCognito\Tests;
 
+use Illuminate\Support\Facades\Route;
+
 final class ConfiguredRoutesTest extends TestCase
 {
     protected function defineEnvironment($app): void
@@ -18,5 +20,13 @@ final class ConfiguredRoutesTest extends TestCase
         $config = config('cognito');
         $restored = eval('return '.var_export($config, true).';');
         $this->assertSame($config, $restored);
+    }
+
+    public function test_automatic_protection_respects_custom_cognito_route_names_without_exempting_the_whole_prefix(): void
+    {
+        Route::middleware('web')->get('/sso/private', fn () => 'private')->name('sso.private');
+        $this->get('/sso/private')->assertRedirect('/sso/login');
+        $this->get('/sso/callback')->assertForbidden();
+        $this->get('/sso/signed-out')->assertOk();
     }
 }

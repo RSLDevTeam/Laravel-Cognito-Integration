@@ -1,6 +1,59 @@
 # Changelog
 
-## Unreleased — 2026-12-02
+## 0.2.0-rc.8 — website installer and encrypted sync configuration
+
+- Show a website setup button after installation or a package update, unlocked without login by a private installer code printed during package discovery. Revoke installer access when settings and role mapping are saved.
+- Add the standard 12-role seeder, explicit role-support preparation, reviewed database migrations, role seeding and Cognito-to-local role selection to the protected setup screen.
+- Configure Cognito sync, AWS region/user pool, registration/profile triggers and custom role-sync destination through the website. Encrypt saved access/secret keys with Laravel's application key and keep them out of forms, configuration caches and queue payloads.
+- Offer request-based sync after database commit without a queue worker, alongside existing background sync. Preserve local changes on request-sync failure, log redacted diagnostics and skip rolled-back changes.
+- Preserve private single-use setup links as a fallback, renew expired unfinished setup, rate-limit installer-code entry and bind migration execution to the reviewed pending files.
+- Verify CSRF protection against the framework's actual production middleware on both Laravel 12 and 13.
+
+## 0.2.0-rc.6 — environment-driven roles, sync and automatic route protection
+
+- Enable role mapping from a JSON environment allowlist and queued sync from one master switch, with independent overrides and automatic mapped-role creation.
+- Add explicit cognito:setup for Spatie model/config/migration preparation, scoped built-in sync authorization and durable redacted sync audit records. Preserve custom bindings and keep password/verification/deletion denied.
+- Fix role-change sync for inferred host models and support public-page configuration through environment lists.
+
+- Protect every web-group route with Cognito authentication by default, ordered ahead of ordinary auth middleware; preserve intended destinations and JSON 401 responses.
+- Exempt actual package authentication endpoints and separately protected password routes without broadly opening the Cognito URL/name prefix.
+- Support route-name/path public exceptions and an automatic-protection opt-out; leave non-web API authentication unchanged. Keep the seven-value environment setup.
+
+## 0.2.0-rc.5 — automatic Laravel integration
+
+- Automatically bind the Eloquent resolver and active-user policy when the application supplies no override; infer the user model from the configured Laravel guard.
+- Register the identity migration with normal artisan migrate; support custom migration/schema opt-out. No migrations execute on boot.
+- Detect disabled/soft-deleted users, provide a standard name fallback and infer the model for optional sync observers. Preserve custom bindings and deny-by-default administrative authorization.
+
+## 0.2.0-rc.4 — minimal consuming-app configuration
+
+- Reduce the published config and base environment example to seven Cognito connection settings; remove host-session and optional tuning entries from the required setup.
+- Load advanced defaults internally, preserving existing advanced config/environment overrides and all optional features. Merge partial nested option groups without merging role/public-route lists by index.
+- Document minimal installation, host-owned sessions and optional overrides.
+
+## 0.2.0-rc.3 — WordPress-compatible broker requests
+
+- Remove PKCE challenge/method from broker `/login` and verifier from `/oauth2/token`; retain session-bound random state and confidential-client Basic authentication.
+- Keep nonce and S256 PKCE in direct Cognito mode; bind proof settings to each attempt across configuration changes.
+- Document the broker’s confidential-client requirement and the absence of PKCE code-injection protection in compatibility mode.
+
+## 0.2.0-rc.2 — RSL broker compatibility
+
+- Default to the RSL broker contract: `/login`, state and S256 PKCE, omitting unsupported nonce/resource/max_age. Reauthentication uses supported `prompt=login`.
+- Retain nonce enforcement for direct Cognito via `COGNITO_BROKER_COMPATIBILITY=false`, binding the expected nonce to each attempt. Signature/issuer/audience/expiry validation and recent-authentication requirements remain active.
+- Add nonce-free callback, parameter rejection, reauthentication and in-flight configuration regression tests.
+
+## Unreleased — complete Laravel package integration
+
+- Supersedes the four-parameter compatibility flow: `/login` entry point, plus-encoded scopes, state, nonce and S256 PKCE; token exchange remains `/oauth2/token`.
+- Required Spatie Composer dependency and adapter; configurable Eloquent provisioning, durable subject links, safe account collisions, allowlisted role replacement and privileged-role preservation.
+- Exact case-sensitive `custom:user_role` blocking before resolver/provisioning, configurable first-account redirect and Cognito-only middleware with public exceptions and JSON errors.
+- Disabled-by-default signed legacy migration verify/lookup routes, queued registration/profile/role sync, and recent-authentication/CSRF/rate-limited Cognito password form with explicit legacy ownership authorization.
+- Expanded tests and installation, queue, IAM, migration, password and deployment documentation. No runtime updater or automatic host database migration.
+
+## Earlier development changes — 2026-12-02
+
+- Superseded experiment: matched broker authorization URLs to exactly `client_id`, `response_type=code`, `scope=openid+email+profile` and `redirect_uri`. Removed state, nonce, PKCE and provider parameters, token-request `code_verifier`, and mandatory ID-token nonce validation. Callbacks consume one expiring pending sign-in per session; starting another replaces it. Documented reduced login-CSRF/code-injection protection and direct-service API/configuration changes.
 
 - Added an opt-in local pre-push hook blocking direct updates to remote main branches, with per-clone installation instructions and local Git integration tests.
 

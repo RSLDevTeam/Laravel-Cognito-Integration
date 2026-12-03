@@ -35,7 +35,7 @@ Future `composer install` runs use the versions recorded in the application's lo
 php artisan vendor:publish --tag=cognito-config
 ```
 
-Use the package's complete [.env.example](../.env.example) as the reference for supported environment variables. After installation, the same file is available at `vendor/rsl/laravel-cognito/.env.example`. For the exact first-release template, see [v0.1.0/.env.example](https://github.com/RSLDevTeam/Laravel-Cognito-Integration/blob/v0.1.0/.env.example).
+Use the package's minimal [.env.example](../.env.example) for the seven connection values needed by another Laravel application. After installation, the same file is available at `vendor/rsl/laravel-cognito/.env.example`. For the exact first-release template, see [v0.1.0/.env.example](https://github.com/RSLDevTeam/Laravel-Cognito-Integration/blob/v0.1.0/.env.example).
 
 Add the required placeholder settings to the consuming application's `.env.example`:
 
@@ -47,13 +47,21 @@ COGNITO_CLIENT_ID=REPLACE
 COGNITO_CLIENT_SECRET=
 COGNITO_CALLBACK_URI=https://app.example.com/cognito/callback
 COGNITO_LOGOUT_URI=https://app.example.com/cognito/signed-out
-COGNITO_ALLOW_LOCAL_HTTP=false
-COGNITO_GUARD=web
 ```
 
-Put real deployment values in the application's private `.env` or secret configuration. A public OAuth app client leaves `COGNITO_CLIENT_SECRET` empty; a confidential client supplies its actual secret privately. `COGNITO_DOMAIN` is a hostname only. The callback and sign-out URLs must exactly match the app client's AWS allowlists. The full template also covers routes, sessions, HTTP timeouts, clock skew, JWKS caching and optional administration settings. Keep credentials out of committed `.env.example` files.
+Put real deployment values in the application's private `.env` or secret configuration. Broker mode uses the confidential client secret, supplied privately. Public clients are supported in direct Cognito mode with PKCE (`broker_compatibility=false`). `COGNITO_DOMAIN` is a hostname only. The callback and sign-out URLs must exactly match the app client's AWS allowlists. Routes, timeouts, JWKS and disabled optional features have internal defaults. The published config contains only these seven connection settings; add overrides only when needed. Existing advanced environment overrides remain supported, but are not required for installation. Session configuration belongs to the host Laravel application. Keep credentials out of committed `.env.example` files.
 
-Continue with the [application integration guide](APPLICATION-INTEGRATION.md) to bind the application's user resolver/access policy, review its optional identity migration, configure sessions/locks and register login/logout UI. Installing the Composer package alone does not complete the host application's authentication setup. Refresh the configuration cache after setting real environment values as described in the README.
+The package loads advanced defaults automatically from `vendor/rsl/laravel-cognito/config/defaults.php`. Do not edit that vendor file. To customize an option, add only its key/group to your published `config/cognito.php`; nested defaults are preserved, while explicit lists (including empty lists) replace the default list:
+
+```php
+'first_login_redirect' => '/welcome',
+'blocked_roles' => ['student', 'parent'],
+'roles' => ['preserve' => ['admin']],
+```
+
+For local HTTP development only, add `'allow_local_http' => true` and use the host's local session-cookie settings. Default production setup needs no extra Cognito environment flags. All `web` routes are protected automatically; add `public_routes` or `public_paths` in the host config for public pages. No route middleware edits or new environment flags are required. No `UserResolver` / `AccessPolicy` bindings are needed for a standard Eloquent user model: the package supplies both and detects the model from Laravel auth configuration. Existing host overrides remain in place.
+
+For a standard Laravel app with `users.id` as an unsigned bigint and the usual name/email/password/email_verified_at fields, run `php artisan migrate` once: the package's identity migration is registered automatically. No migration publication or provider changes are required. The default access policy admits active provisioned users from the configured pool. Follow the [application integration guide](APPLICATION-INTEGRATION.md) for custom access rules, UUID/ULID/table schemas, sessions/locks and login/logout UI. Refresh the configuration cache after setting real environment values as described in the README.
 
 ## Troubleshoot package not found
 
@@ -74,3 +82,13 @@ composer show rsl/laravel-cognito --all
 ```
 
 The output should include `v0.1.0` or a later tagged release. Confirm an old local path repository or another higher-priority repository is not masking the GitHub package. Retry the desired `composer require` command after resolving discovery/access issues. A PHP/Laravel dependency conflict is a separate compatibility issue; review the target version's requirements and the [upgrade guide](UPGRADING.md).
+
+## Spatie permissions and optional integration features
+
+Installing `rsl/laravel-cognito` also installs its required `spatie/laravel-permission` dependency if absent. Existing compatible installations are reused. To list it as a direct application requirement too, run `composer require spatie/laravel-permission` in the main Laravel app. There is no runtime shell command or Composer invocation in an HTTP request.
+
+If Spatie is new to the application, publish its config/migration, review the schema, run the migration through deployment, add `Spatie\Permission\Traits\HasRoles` to the application user model and create the intended roles with the correct guard. Do not republish over an existing setup. Complete instructions, role mapping and all optional features are in [FEATURES.md](FEATURES.md).
+
+## Enable roles and sync without editing PHP configuration
+
+Set `COGNITO_ROLE_MAP` to a JSON allowlist and optionally `COGNITO_SYNC_ENABLED=true`, run `php artisan config:clear`, `php artisan cognito:setup`, and `php artisan migrate`. The setup command prepares Spatie's missing files and model trait explicitly. Start the `cognito` queue worker and supply the deployment's scoped IAM role/credentials. Sync authorization and its audit table are built in; no host AdminAuthorization class is needed for the standard sync flow. See [environment feature setup](FEATURES.md#environment-only-role-mapping-and-sync-020-rc6) for independent switches, custom roles and public pages.

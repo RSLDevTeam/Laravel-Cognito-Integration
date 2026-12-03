@@ -11,7 +11,7 @@ final class IdTokenVerifier
 {
     public function __construct(private Settings $settings, private JwksProvider $jwks, private ClockInterface $clock) {}
 
-    public function verify(#[\SensitiveParameter] string $token, #[\SensitiveParameter] string $nonce): VerifiedIdentity
+    public function verify(#[\SensitiveParameter] string $token, #[\SensitiveParameter] ?string $nonce): VerifiedIdentity
     {
         $changedClock = false;
         $oldTime = null;
@@ -32,10 +32,17 @@ final class IdTokenVerifier
             JWT::$timestamp = $now = $this->clock->now()->getTimestamp();
             JWT::$leeway = $skew = $this->settings->integer('clock_skew', 0, 120);
             $claims = (array) JWT::decode($token, $key);
-            foreach (['iss', 'sub', 'nonce', 'token_use'] as $key) {
+            foreach (['iss', 'sub', 'token_use'] as $key) {
                 if (! isset($claims[$key]) || ! is_string($claims[$key]) || $claims[$key] === '') {
                     throw new \UnexpectedValueException;
                 }
+            }
+            // The expected nonce is captured at login start, never inferred from the token.
+            if ($nonce !== null && (! is_string($claims['nonce'] ?? null) || ! hash_equals($nonce, $claims['nonce']))) {
+                throw new \UnexpectedValueException;
+            }
+            if (array_key_exists('nonce', $claims) && ! is_string($claims['nonce'])) {
+                throw new \UnexpectedValueException;
             }
             foreach (['exp', 'iat'] as $key) {
                 if (! isset($claims[$key]) || ! is_int($claims[$key]) || $claims[$key] <= 0) {
@@ -45,7 +52,7 @@ final class IdTokenVerifier
             if (array_key_exists('nbf', $claims) && ! is_int($claims['nbf'])) {
                 throw new \UnexpectedValueException;
             }
-            if ($claims['iss'] !== $this->settings->issuer() || $claims['token_use'] !== 'id' || ! hash_equals($nonce, $claims['nonce']) || $claims['exp'] <= $now - $skew || $claims['iat'] > $now + $skew || $claims['exp'] <= $claims['iat'] || (isset($claims['nbf']) && $claims['nbf'] > $now + $skew)) {
+            if ($claims['iss'] !== $this->settings->issuer() || $claims['token_use'] !== 'id' || $claims['exp'] <= $now - $skew || $claims['iat'] > $now + $skew || $claims['exp'] <= $claims['iat'] || (isset($claims['nbf']) && $claims['nbf'] > $now + $skew)) {
                 throw new \UnexpectedValueException;
             }
             $aud = $claims['aud'] ?? null;

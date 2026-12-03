@@ -1,6 +1,56 @@
 # Verification record — 2 December 2026
 
-## Compatibility checks actually executed
+## Environment-driven sync and roles — current local checks
+
+Sixteen new tests cover JSON role-map validation, master/independent environment flags, public-page environment lists, automatic allowlisted role creation and privileged-role denial, inferred-model role events, inbound loop suppression, scoped default authorization with forbidden general actions, scope cleanup, real SDK-mocked profile sync with redacted database auditing, and the explicit setup command/model patch. Installer tests verify preserved custom role APIs, idempotent trait insertion, permission publication into an isolated host, and no automatic migration execution. Configuration caching was also exercised with role-map/sync environment values enabled, then cleared.
+
+## Automatic web protection
+
+Ten additional integration cases cover default protection of named/unnamed web routes, JSON errors, priority before existing auth middleware, public route-name/path exceptions, exact package endpoint exclusions, custom prefixes without blanket bypass, independent API routing, local-auth rejection, opt-out with explicit middleware retained, POST intended-destination preservation, and a full signed login/logout cycle. The independent example smoke check now verifies automatic account redirects and an explicitly public home page with config/routes cached. Password-form authentication/CSRF/recent-auth tests continue passing under automatic protection.
+
+## Automatic bindings
+
+New integration tests exercise default contracts and model inference, full signed login without host bindings, name fallback, disabled/soft-deleted denial before profile updates, explicit/custom binding precedence, non-Eloquent provider rejection, denied administration without a host authorizer, automatic migration discovery through `artisan migrate`, and optional sync using the inferred model. Existing custom example bindings continue to work.
+
+## Minimal configuration cleanup
+
+The published config and base environment template now contain only seven connection settings. Advanced defaults load automatically and existing overrides remain supported. Integration tests verify login from minimal settings and partial nested overrides, including explicitly empty role lists. Example config/route caching and the independent smoke check passed; temporary caches were cleared afterwards.
+
+## Broker compatibility checks
+
+Broker mode now matches WordPress request fields: state is retained, and PKCE challenge/method/verifier are omitted. The inspected RSL broker requires its configured confidential-client secret without PKCE. Direct Cognito mode retains nonce and S256 PKCE. Seven new tests cover rejected-parameter omission, supported forced reauthentication, signed nonce-free callback and exact WordPress token fields/Basic client authentication, wrong/replayed state, strict-mode nonce and configuration changes during an in-flight attempt. Existing strict nonce and PKCE tests remain enabled. Additional tests cover verifier omission/preservation across configuration changes. Local tests do not perform a real broker login.
+
+## Full package integration — local checks
+
+- **225 tests, 757 assertions passed**, no skipped tests, on PHP **8.5.12**, installed Laravel **12.75.0**, PHPUnit **11.5.58**, Spatie Laravel Permission **6.25.0**.
+- Real RSA-signed authentication tests cover `/login`, plus-encoded scopes, mandatory state and direct-mode S256 PKCE/nonce, one-time consumption, expiry/replay, signature/issuer/audience/time validation, cached JWKS and rotation, session regeneration and CSRF logout. Missing state fails in both modes; missing nonce fails when requested; token exchange includes `code_verifier` only for PKCE-enabled attempts.
+- New integration tests use real SQLite tables, Spatie roles and Laravel hashing: configurable provisioning, stable subject links, email collision rejection, blocked-role case/whitespace/comma semantics, rejection before custom resolver/writes, managed-role removal, privileged-role preservation and transaction rollback.
+- Middleware tests distinguish local sessions from Cognito sessions, browser redirects from JSON 401s, and public route exceptions. First-account fallback redirect and a full signed callback are tested.
+- Migration tests cover exact raw-body HMAC bytes, stale/future timestamps, uppercase/invalid/missing signatures, tampering, missing secret, rate limiting, password verification, disabled/missing users and allowlisted output without hashes.
+- Password tests cover authentication, recent confirmation, forced reauthentication parameters, actual CSRF rejection, confirmation mismatch, rate limiting, stored-subject targeting despite injected browser identity fields, remote policy errors, federated-identity denial, subject changes, explicit legacy ownership denial and authorized linking/creation. Password changes preserve the local hash and never send email verification updates.
+- Queue tests cover separate registration/profile/role switches, Spatie role events, inbound loop suppression, after-commit dispatch, no sensitive payload snapshots, subject-based updates, suppressed/unverified account creation, recovery after remote-create/local-link failure, role-only updates, and transient retries versus terminal denials. AWS operations use MockHandler and fake credentials, with no live requests.
+
+| Check | Result |
+| --- | --- |
+| Full package + example integration PHPUnit suite | Passed: 225 tests / 757 assertions |
+| Pint formatting | Passed |
+| PHPStan level 5, PHP 8.2 target, package + example | Passed, no baseline/suppressions |
+| Root and standalone example Composer validation | Both passed with `--strict` |
+| Standalone example smoke test | Passed using its own bootstrap, views, routes, SQLite, resolver and policy |
+| Example package discovery / config cache / route cache | Passed; temporary caches cleared afterwards |
+| Spatie host installation | Example Composer update installed Spatie 6.25.0 automatically through the package dependency; existing framework lock preserved |
+| Composer dependency audit during updates | No known vulnerability advisories |
+| Diff whitespace | Passed |
+
+The current feature expansion has not been rerun against the historical PHP 8.2 / Laravel 13 matrix below. CI retains the supported framework/runtime combinations. SQLite and file session/cache locks are exercised locally; MySQL, PostgreSQL, Redis and multi-server deployments need host integration checks. No live Cognito sign-in/logout, IAM change, migration Lambda deployment or production deployment was performed. The neighbouring WordPress plugin source was inspected for migration, provisioning, role blocking, password, sync and update behaviour.
+
+## Remaining deployment setup
+
+Standard Eloquent applications use automatic resolver/policy/model discovery and the identity migration registered with artisan migrate. Review schema/key compatibility before applying it. Custom admission rules can override AccessPolicy. Spatie HasRoles and permission tables are needed only when role mapping is enabled; the explicit cognito:setup command prepares standard models/migrations. Environment-mapped approved roles can be created automatically. Sync needs the audit migration, queue worker and scoped IAM credentials; its built-in authorization policy needs no host binding for standard sync. Merge new configuration instead of overwriting an existing permission setup. Optional features remain off by default.
+
+AWS needs the exact callback/logout URL allowlists, code grant/scopes, a `/login` broker that returns state and authenticates its confidential client, and a signed `auth_time`/fresh prompt flow for sensitive actions. Optional admin/sync/password features need an explicit host AdminAuthorization policy, individual feature/attribute allowlists and a pool-scoped IAM execution role. Migration needs a dedicated secret and separately deployed Lambda using the documented request/response mapping. Enabled sync needs queue tables/infrastructure, shared locks and a running worker. Run live staging checks before rollout. See [FEATURES.md](FEATURES.md) and [AWS-SETUP.md](AWS-SETUP.md).
+
+## Historical compatibility checks (before this feature expansion)
 
 Minimum requirements are Laravel 12 and PHP 8.2. Laravel 13 support is retained; Laravel 13 itself needs PHP 8.3 or later.
 
@@ -34,25 +84,13 @@ Both graphs use AWS SDK **3.411.0**, JWT **7.2.2** and PHPStan **2.3.7**. The La
 
 The PHP 8.2.36 and PHP 8.6.0 runtimes were downloaded as official Homebrew bottles, SHA-256 verified and run from temporary storage. Their supporting libraries were isolated where required; the system PHP installation was not changed. PHPStan runs sequentially with an explicit 512 MB memory budget because its usual worker coordination needs a restricted local listener and its dependency parsing can exceed PHP's default 128 MB budget.
 
-The only compatibility adjustments in application/test code were using the routed controller's route directly (compatible with Laravel 12's type declarations) and performing test-directory cleanup through a standalone filesystem object after Testbench teardown. No authentication checks were removed or replaced with mocked verification success.
+Those earlier runs predate this feature expansion and are not evidence for the new optional features on every runtime. The intervening four-parameter broker experiment has now been superseded by mandatory state in broker mode, and nonce/PKCE in direct Cognito mode.
 
 Tests use real ephemeral 2048-bit RSA signatures, an injected fake clock, Laravel HTTP fakes that reject unexpected calls, and AWS MockHandler responses/errors with fake credentials. No test contacts the shared pool. The independent example smoke check uses its own Composer installation/bootstrap, views/routes, isolated SQLite migrations, resolver and access policy.
 
-Coverage includes state/nonce/PKCE, public/confidential token exchange, original callback URI preservation, malformed/denied/replayed callbacks, expiry and attempt bounds, multiple tabs, signature/claim/algorithm failures, trusted JWKS routing, rotation/cooldown/cache isolation/outages, pre-login policy checks, configured guards, safe intended redirects, session regeneration, real CSRF rejection on POST logout, optional/custom routes, stable identity ownership, account collisions, password-hash preservation, controlled linking, role allowlists, admin feature/authorization guards, error taxonomy, pagination/filter escaping, explicit writes and partial audit failure.
+Earlier coverage included broker URL construction, public/confidential token exchange, original callback URI preservation, malformed/denied/replayed callbacks, pending-attempt expiry, replacement and one-time consumption, signature/claim/algorithm failures, trusted JWKS routing, rotation/cooldown/cache isolation/outages, pre-login policy checks, configured guards, safe intended redirects, session regeneration, real CSRF rejection on POST logout, optional/custom routes, stable identity ownership, account collisions, password-hash preservation, controlled linking, role allowlists, admin feature/authorization guards, error taxonomy, pagination/filter escaping, explicit writes and partial audit failure.
 
 Lock/cache tests use file storage; database tests use SQLite. Redis, database-backed session/cache locks, MySQL, PostgreSQL and multi-node deployments have not been integration-tested here.
-
-## External setup still required
-
-- An existing user-pool region/ID and trusted hosted/custom domain.
-- A dedicated app client for each consuming app, its ID and optional secret, authorization-code grant and required scopes/attribute permissions.
-- Exact callback/sign-out URL allowlists for local/staging/production, preserving other apps' entries.
-- Host-specific resolver/access policy, schema/key-type and identity backfill/linking review; deploy migrations separately.
-- Production HTTPS, independent app key/cookies, server-side sessions, shared lock-capable cache and deployment cache refresh.
-- Optional administration only: explicit host permissions/auditing, chosen feature switches/attribute allowlists and scoped IAM credentials/role.
-- A Composer version tag when the owner chooses a versioned release; the source repository is already configured.
-
-**Not performed:** a real hosted Cognito login/logout, any shared AWS change, production deployment, host authentication switch, host migration, password migration, remote Composer registry publication. Remote CI results have not been verified. The example's temporary database checks never touched a host application's database.
 
 ## Release automation checks — 2 December 2026
 

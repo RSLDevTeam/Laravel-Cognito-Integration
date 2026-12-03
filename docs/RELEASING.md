@@ -144,3 +144,15 @@ python3 .github/scripts/prepare_release.py --version=0.1.0 --event=workflow_disp
 The second command validates the local checkout and prints the candidate tag and commit without creating anything. Use an unused version newer than local stable tags. CI runs the helper tests alongside the package checks. To preview automatic version selection without publishing, use `--version=auto --event=push --ref=refs/heads/main`.
 
 References: [GitHub rulesets API](https://docs.github.com/en/rest/repos/rules#create-a-repository-ruleset), [GitHub pull request events](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request), [Composer tags and versions](https://getcomposer.org/doc/articles/versions.md), [Composer lockfile installs](https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies), and [GitHub workflow triggering rules](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow).
+
+## Testing a feature branch with a release candidate
+
+Stable releases retain their main-branch checks. To test an unmerged branch, push the branch and a new immutable candidate tag such as `v0.2.0-rc.1` at the exact reviewed commit. The release-candidate workflow validates the tag, runs the complete compatibility workflow, verifies the remote tag still points at that commit and creates a GitHub **prerelease**. It never marks it as the latest stable release. The stable workflow excludes hyphenated prerelease tags.
+
+A consuming application can explicitly select the candidate without lowering global Composer stability:
+
+```sh
+composer require 'rsl/laravel-cognito:0.2.0-rc.1' --with-all-dependencies
+```
+
+Keep its private VCS repository configuration, review the lockfile, apply the setup in `FEATURES.md` and test in staging. Use a new candidate tag for changes; never move an existing tag. Publishing a candidate does not merge the feature branch or change the stable release.

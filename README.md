@@ -1,6 +1,6 @@
 # RSL Laravel Cognito Integration
 
-Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Composer release versions are supplied by Git tags. This repository implements authorization code + S256 PKCE, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool, migrates passwords or changes another application's authorization claims during login.
+Reusable Composer package (`rsl/laravel-cognito`, namespace `RSL\LaravelCognito`) for any application on the supported Laravel/PHP versions that needs RSL self-hosted Cognito sign-in. Each application keeps its own users, access policy and Laravel session while authenticating against an **existing** Cognito user pool. Composer release versions are supplied by Git tags. This repository implements authorization-code sign-in, verified ID tokens, application-owned user resolution/access decisions, safe local redirects and POST logout. It never creates a pool. Optional migration endpoints, queued local-to-Cognito sync and a sensitive password form are disabled by default. See [optional features and host setup](docs/FEATURES.md).
 
 ## RSL self-hosted sign-in
 
@@ -8,7 +8,7 @@ The RSL sign-in interface may be self-hosted; user-pool identity and token signi
 
 ## Supported versions
 
-Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. No authentication starter kit, Sanctum, Spatie or API JWT package is required.
+Minimum requirements are **Laravel 12 and PHP 8.2**. The package supports Laravel `^12.0 || ^13.0` and PHP `^8.2`; Laravel 13 itself requires PHP 8.3 or later. Spatie Laravel Permission is a required Composer dependency and is automatically installed into consuming Laravel applications if missing. No authentication starter kit, Sanctum or API JWT package is required. Use `php artisan cognito:setup` to prepare Spatie’s model trait/migrations, then run migrations; an environment role map enables creation of its approved local roles; see [setup](docs/FEATURES.md).
 
 The committed package and example lockfiles use a PHP 8.2-compatible Laravel 12 dependency set. Development tooling resolves compatible versions: Testbench 10 / PHPUnit 11 for the PHP 8.2 baseline, and Testbench 11 / a compatible PHPUnit release for Laravel 13. Composer's root `config.platform.php=8.2.0` keeps baseline updates installable on PHP 8.2 even when dependencies are resolved using a newer development machine; this root-only setting does not restrict consuming applications to Laravel 12.
 
@@ -49,18 +49,20 @@ php artisan vendor:publish --tag=cognito-views
 php artisan vendor:publish --tag=cognito-migrations
 ```
 
-Publishing the migration does **not** run it. Review its user table/key type and database collation before `php artisan migrate`. Never apply the example's users-table migration to an existing application. Use the host's own application key; generate one for a **new** app with `php artisan key:generate`. Do not rotate an existing app's key as part of installation.
+The package registers its identity migration automatically with normal `php artisan migrate`; a standard `users.id` bigint schema needs no migration publication. Publishing remains available for custom schemas. Package boot never runs migrations. Review its user table/key type and database collation before `php artisan migrate`. Never apply the example's users-table migration to an existing application. Use the host's own application key; generate one for a **new** app with `php artisan key:generate`. Do not rotate an existing app's key as part of installation.
 
 ## Application contracts
 
-Bind both contracts in your application's service provider `register()` method:
+The package binds `UserResolver` to `EloquentUserResolver` and `AccessPolicy` to `EloquentAccessPolicy` automatically. It uses the Eloquent model from the configured Laravel session guard (normally `App\Models\User`), so a standard app needs no `AppServiceProvider` changes or extra model setting. The default policy permits persisted active users, rejecting soft-deleted accounts and an existing `disabled` flag. Existing email collisions require explicit linking. Optional role mapping remains disabled.
+
+For application-specific provisioning or admission rules, override either contract in your service provider's `register()` method:
 
 ```php
 $this->app->bind(\RSL\LaravelCognito\Contracts\UserResolver::class, \App\Auth\CognitoUserResolver::class);
 $this->app->bind(\RSL\LaravelCognito\Contracts\AccessPolicy::class, \App\Auth\CognitoAccessPolicy::class);
 ```
 
-The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. A missing binding throws a clear `CognitoException` when resolved; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
+The `examples/laravel-app/app/Auth` directory contains executable Eloquent implementations; adapt their namespace and model to your host. Alternatively set serializable implementation class names in `cognito.user_resolver` / `cognito.access_policy`. Explicit invalid overrides fail rather than silently falling back. Optional administration still requires its own host authorization binding; browser responses deliberately reveal only a generic failure. Resolution and policy evaluation run only after verification. Policy rejection prevents session authentication.
 
 `UserResolver::resolve(VerifiedIdentity): Authenticatable` owns provisioning and identity linking. `AccessPolicy::allows(Authenticatable, VerifiedIdentity): bool` owns application access. `VerifiedIdentity` is readonly: `issuer`, `subject`, optional Cognito `username`, `email`, nullable boolean `emailVerified`, `name`, `givenName`, `familyName`, and `hasClaim()` / `claim()`. `false` is distinct from an absent verification claim. Other verified claims are available by value; nonce and OAuth token fields are excluded. Do not construct this object from unverified browser data.
 
@@ -68,7 +70,7 @@ The package does not own your local model, table, roles, password policy, busine
 
 ## Configuration and routes
 
-Copy the required values from `.env.example` to the host. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
+Copy the seven connection values from `.env.example` to the host. The published `config/cognito.php` contains only those values. Internal `config/defaults.php` supplies advanced defaults automatically; add only needed overrides to the host’s `config/cognito.php`. Partial option groups inherit their missing defaults, and explicit lists replace their defaults. Existing advanced environment overrides still work, but none are required for basic installation. Standard host user-model bindings are automatic; existing custom bindings and normal Laravel session setup still apply. `domain` is a hostname only, never a URL, path or query. Endpoints use HTTPS. Issuer/JWKS are derived from configured region and pool, never from a JWT header or payload. Commercial AWS and the China DNS suffix are implemented; GovCloud and isolated partitions are rejected. Availability and hosted domain configuration in a partition remain AWS prerequisites.
 
 Default routes all use Laravel's `web` middleware:
 
@@ -79,7 +81,7 @@ Default routes all use Laravel's `web` middleware:
 | POST | `/cognito/logout` | `cognito.logout` | CSRF-protected local and hosted logout |
 | GET | `/cognito/signed-out` | `cognito.signed-out` | Public landing page, no automatic login |
 
-Set `cognito.routes.enabled=false` to register `AuthenticationController` actions yourself. Include `web`, the same configured names (or customize the published views), and `->block(120, 10)` on login, callback and logout. Prefix and name prefix are configurable. Only `identity_provider` is accepted from a login query, and only when it appears in the configured `identity_providers` allowlist. No arbitrary OAuth parameters or `return_url` values are forwarded.
+Set `cognito.routes.enabled=false` to register `AuthenticationController` actions yourself. Include `web`, the same configured names (or customize the published views), and `->block(120, 10)` on login, callback and logout. Prefix and name prefix are configurable. Login query parameters are not forwarded. Sign-in URLs use **`https://<configured-domain>/login`**, starting with `client_id`, `response_type=code`, `scope=openid+email+profile` and the configured `redirect_uri`, followed by random `state`. Broker mode sends no PKCE parameters. Direct Cognito mode adds `code_challenge`, `code_challenge_method=S256` and nonce. There is no `/oauth2/authorize` redirect. Browser query parameters cannot override these values. The token exchange still uses Cognito’s `/oauth2/token` endpoint.
 
 If your app expects a route named `login`, register a local alias redirect to `cognito.login`, or use Laravel's guest redirect configuration. The example uses `redirectGuestsTo(fn () => route('cognito.login'))`; another app can use its existing auth middleware's redirect hook. Keep the actual callback URL exactly equal to configuration and AWS's allowlist.
 
@@ -88,7 +90,20 @@ If your app expects a route named `login`, register a local alias redirect to `c
 @include('cognito::logout-form')
 ```
 
-Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no administration routes.
+Views can be published or overridden under `resources/views/vendor/cognito`. Do not turn logout into a GET link. There are no general administration routes. Optional password routes require authentication, recent authentication, CSRF and rate limiting.
+
+## Automatic web-route protection
+
+All routes in Laravel's `web` middleware group require Cognito login by default. No route-by-route middleware or bootstrap changes are needed. Guests redirect to sign-in and return to the original relative URL after login; JSON requests receive 401. The package's real Cognito endpoints are exempt, while password endpoints keep their own recent-authentication protection. Non-web/API routes retain their existing authentication.
+
+Add optional public-page exceptions to your host `config/cognito.php`:
+
+```php
+'public_routes' => ['health', 'public.*'],
+'public_paths' => ['/', 'about', 'legal/*'],
+```
+
+A URL merely starting with `/cognito/` is not automatically public. To restore manual protection, set `'protect_web_routes' => false` and attach the existing `cognito` middleware only where needed. See [public-page setup](docs/FEATURES.md#automatic-protection-and-public-pages).
 
 ## Session, locks, cookies and cache
 
@@ -105,7 +120,7 @@ Configure **all host session-writing routes** to block too, preferably globally 
 
 Use Redis or database storage shared by every server in a multi-server deployment; a file store is supported only where every participating process uses the same filesystem. The host resolver/policy must finish within the lock lease (120 seconds by default); increase the lease on every participating route if it performs slow work. Otherwise a lease expiry or unlocked host writer can undermine session serialization. Database cache/lock/session tables must already exist if those drivers are selected. Do not share cookies, session stores or APP_KEY between independent apps as SSO.
 
-Every attempt has random state, nonce and verifier, expires after 300 seconds by default and is stored server-side. Up to five independent tab attempts are retained. Constant-time state comparison selects and persists removal **before** code redemption, including denied/error callbacks. Failed attempts cannot be reused. A callback without a valid state cannot consume somebody else's attempt. Session ID regeneration after login preserves other tab attempts in the new session. A simultaneous request already sent with an older session cookie can fail safely and require restarting sign-in.
+Every sign-in uses session-bound random state. Broker compatibility mode matches the WordPress request fields and omits `code_challenge`, `code_challenge_method` and token-request `code_verifier`. By default `COGNITO_BROKER_COMPATIBILITY=true` matches the RSL broker, which rejects `nonce`, `resource` and `max_age`: none are sent, and nonce is not required in its signed token. For direct Cognito/OIDC, set this flag to `false` to enable S256 PKCE and nonce validation. Nonce/verifier requirements are stored with each attempt so changing configuration cannot downgrade an in-flight strict login. Up to five unexpired tab attempts are tracked independently (configurable `attempt_limit`); each expires after 300 seconds by default and can be consumed once. Session locks serialize consumption, which is persisted before remote calls, including denied callbacks. A callback with absent, invalid, expired or replayed state fails. The broker must return state. The inspected RSL broker requires a confidential client with its configured secret when PKCE is omitted; set `COGNITO_CLIENT_SECRET` for this flow. Removing PKCE means the broker flow no longer has its code-injection protection; session-bound state and token validation remain. Reauthentication uses the supported `prompt=login`; direct Cognito mode also sends `max_age=0`. Signed token signature/issuer/audience/time checks apply in both modes.
 
 Use Secure + HttpOnly + SameSite=Lax cookies for top-level GET OAuth callbacks, independent cookie names per application, HTTPS and `APP_DEBUG=false`. SameSite=Strict may lose the session on the cross-site callback. Restrict cookie domain to this app. `COGNITO_ALLOW_LOCAL_HTTP=true` permits only `http://localhost` / `http://127.0.0.1` callback and logout URLs; set Secure=false **only** for such local development.
 
@@ -133,7 +148,83 @@ An existing email collision fails with an account-linking error; a verified emai
 
 The example contains no password login, registration or reset routes. Its random unusable local password is created once solely for schema compatibility. In a mixed-auth host, explicitly deny password authentication and password reset for identities linked to Cognito so resets cannot create an unintended second path.
 
-`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. Spatie can be a host adapter after its own install/setup; it is not a dependency here.
+`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. This historical example mapper is separate from the new built-in `RoleRules` / `SpatieRoleAdapter` integration. Enable the built-in Eloquent resolver and configure the role allowlist to persist roles during provisioning; see [optional features](docs/FEATURES.md).
+
+## Optional roles and user sync through .env
+
+To install the application's standard role seeder after preparing Spatie's permission tables:
+
+```bash
+php artisan vendor:publish --tag=cognito-seeders
+php artisan db:seed --class=RoleSeeder
+```
+
+`cognito:setup` also publishes this seeder when preparing Spatie roles (use `--roles` before enabling mapping). It never runs the seeder automatically. Publishing preserves existing files. The seeder creates `instructor`, `provisional_instructor`, `parent`, `learner`, `group_leader`, `contributor`, `editor`, `author`, `administrator`, `examiner`, `shop_manager`, and `subscriber` for `cognito.guard`. Repeated runs preserve existing roles; seeding does not assign roles to users.
+
+### Administrator role setup screen
+
+Laravel's normal Composer `post-autoload-dump` / `package:discover` flow automatically prints a **website setup URL and installer code** on installation and when the installed package version/reference changes. The code is shown once per release. Keep the installation/update output private; only the code's hash is saved on the server. No extra setup command, login or access to server files is needed to use this flow.
+
+1. Keep the installer code from the installation/update output.
+2. Visit the website and click **Set up Cognito role mapping**. The button appears on HTML web pages while setup is pending. Guests visiting a protected page see a welcome page with setup and sign-in choices; protected content stays inaccessible.
+3. Enter the code at `/cognito/setup` (respecting the configured route prefix). Click **Prepare role support**, review and run the listed migrations, then seed roles and choose your settings and mapping.
+4. Save the mapping. This revokes the installer code and temporary sessions and removes the public setup button for that release.
+
+The public button and code-entry page never reveal the credential or grant access by themselves. Unlock attempts use CSRF protection and are limited to five per minute per IP. Successful entry regenerates the browser session and unlocks role setup for 30 minutes. If the session expires before saving, enter the same installer code again; no command or server file is needed. A new release issues a replacement code and invalidates the old code and sessions while preserving existing mappings. Saving even an empty mapping completes setup. Repeated discovery of the same release neither prints another code nor reopens completed setup.
+
+The protected website can prepare Spatie's permission files and the user model's `HasRoles` trait, and run migrations through separate buttons. Preparation preserves custom role implementations and existing published files. It requires writable application files; UUID/ULID or custom schemas may require application-specific preparation. Package discovery and ordinary website visits never run migrations or edit the model. The optional `cognito:setup --roles` command remains available, but is not required for the standard website flow.
+
+A private URL is also retained as a fallback in `storage/app/cognito/setup-link.txt` with owner-only permissions (`0600`), outside Laravel's public directory. This URL is not printed or exposed on a public page. Opening it exchanges it once for a browser session, removes it from the address bar and deletes the private file. The URL and browser grant expire after 30 minutes; until the mapping is saved, the next website request or discovery automatically writes a fresh private URL. Live sessions are preserved until their deadline. Saving removes this fallback and stops renewal. The optional `php artisan cognito:setup` can explicitly replace a fallback URL, including after setup is completed; it prints only the file location.
+
+Automatic generation requires Laravel's normal package discovery hook. Deployments using Composer `--no-scripts`, disabling package discovery, or installing into a build image without persistent application storage must run discovery as part of deployment against live shared storage. Keep the release marker in `storage/app/cognito/setup-installation.json` persistent. Disabled Cognito routes, custom role adapters and Spatie teams do not generate installer access. If an installer code is lost, recover it from the private installation/update output; the server stores only its hash.
+
+For ongoing access by logged-in administrators, the host application can define the `cognito-manage-role-setup` Gate in `AppServiceProvider::boot`, for example:
+
+```php
+Gate::define('cognito-manage-role-setup', fn (User $user) => $user->hasRole('administrator'));
+```
+
+Import `Illuminate\Support\Facades\Gate` and your application's `User` model. Without a valid temporary setup session or this gate, setup actions deny access. Do not base the gate on an untrusted Cognito claim or a role you allow remote claims to grant.
+
+While installer setup is pending, all visitors see the setup button on HTML web pages. Authorized administrators can also see a notice for mappings that need review. The screen has separate **Publish role seeder**, **Seed roles**, and **Save role mapping** actions. Installation, updates and opening the screen do not publish, seed or change mappings. Run `php artisan cognito:setup --roles` and permission migrations before seeding through the screen. Publication retains host customisations; administrators should review their published seeder before running it.
+
+Select one or more existing local roles for each Cognito role, or leave it unmapped. Additional Cognito roles can be entered in the final row. Only roles for `cognito.guard` are selectable. `administrator`, `admin`, `super_admin` and configured preserved roles cannot be granted through this screen. Custom role adapters and Spatie teams require the host application's own role management.
+
+Saved mappings take precedence over the environment/config role map and enable mapping when nonempty. Saving an empty mapping disables role mapping. Changes apply on future sign-ins; they do not immediately change existing user assignments. Outbound sync is controlled separately by the sync settings in the same form. Configuration is saved atomically to `storage/app/cognito/role-mapping.json`, including when Laravel configuration is cached. Keep `storage/app/cognito` in shared persistent storage across application nodes and deployments, accessible to both the setup command and web server, with shared file locking. This directory also holds temporary setup credentials and their lock file. Keep sessions shared across nodes as well. Remove `role-mapping.json` to return to environment/config mappings. Reviewing an update retains the existing mapping until an authorized installer or administrator explicitly saves changes. Web setup uses Laravel's session and CSRF protection; grant the setup gate only to administrators trusted to publish and execute the application's seeder.
+
+### Website database preparation
+
+The installer-protected screen has separate **Prepare role support** and **Run these migrations** actions. Preparation publishes missing Spatie config/migrations and the seeder and adds `HasRoles` to the editable host user model when compatible. It keeps the current installer session and code intact. After preparation, refresh/review the migration list and click to apply it. No database changes occur just from opening the page.
+
+The list includes pending host-application migrations as well as Cognito and published permission migrations. Back up the database before applying them. A fingerprint binds execution to the reviewed names and contents; a changed plan must be reviewed again. Only the listed files are passed to Laravel's migrator. The action never runs rollbacks, resets or fresh-database commands. A failed migration can leave earlier migrations applied; the refreshed list shows what remains and the UI does not expose exception details. Coordinate deployments with this action, and ensure your hosting request time limit is suitable for the pending migrations.
+
+### Cognito sync and AWS credentials in the website setup
+
+The installer-code-protected setup screen now includes:
+
+- **Cognito sync:** enable/disable outbound sync, AWS region and user pool ID.
+- **AWS credentials:** access key and secret key, or the server's existing AWS identity when no keys are saved.
+- **Sync triggers:** send new Laravel registrations and/or profile updates to Cognito.
+- **Role sync:** enable outbound role updates and choose a destination custom attribute, defaulting to `custom:user_role`.
+
+Choose the options and click **Save setup and role mapping**. These settings take precedence over the corresponding environment values at runtime, including with Laravel configuration caching enabled. No `.env` edits are needed for these settings. The form explicitly asks **Do you want to sync users with Cognito?** Yes enables your selected future-change triggers; No disables all outbound triggers while retaining their preferences. Existing accounts are not bulk uploaded. The region and pool also determine the issuer used for sign-in, so they must match the application's existing Cognito client/domain. The custom destination attribute must already exist in that pool.
+
+Both AWS keys are encrypted together using Laravel's authenticated application encryption before they are written to the owner-only `storage/app/cognito/role-mapping.json` file. The keys are never prefilled in forms or flashed after validation errors, copied into configuration caches, or included in queued jobs. Keep `APP_KEY` stable and backed up; use Laravel's supported key-rotation process when changing it. Back up the shared settings file securely as well. Failure to decrypt saved keys stops credential loading instead of silently using a different AWS identity.
+
+Leave both key fields blank to retain saved keys. Enter both to replace them. Select **Remove saved keys** to return to the AWS SDK's default credential chain (for example an IAM role); removal does not delete unrelated server AWS configuration. The credentials need permission for the selected Cognito operations. Saving does not contact AWS or verify the keys against a live pool.
+
+Choose **During website requests** for sync without a queue worker or server commands. This mode runs after the local database transaction commits; rolled-back changes are not sent. Requests can take longer. Remote failures retain the local save and produce a redacted warning, without automatic retries. Only IDs and event names are logged; exception details and credentials are omitted. New setups offer request mode by default; existing saved/environment setups retain their background behavior unless you change the mode. Choose **In the background** to use the existing `cognito` queue with a hosting-managed worker and the existing retry policy. The website does not start permanent operating-system processes. Sync audit migrations are included in the website's migration list. Long-running workers/application processes may need a hosting restart after settings/model changes so observers and role-event configuration refresh. The built-in sync authorizer remains scoped to outbound user synchronization; host-provided authorization bindings and explicitly configured administration permissions are retained.
+
+Add these to the seven connection settings to enable the standard integration without PHP config/provider edits:
+
+```dotenv
+COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'
+COGNITO_SYNC_ENABLED=true
+```
+
+Run `php artisan config:clear`, `php artisan cognito:setup`, then `php artisan migrate` and start the `cognito` queue worker. The explicit setup command adds Spatie's trait to the host model and publishes missing permission files; it does not run migrations by itself. Source changes occur only through explicit console or installer preparation, never ordinary visits. Only configured mapped roles can be created/assigned. Sync automatically receives scoped create/update authorization and durable redacted audit records; general administration/password/verification/deletion remain denied. AWS IAM credentials/permissions and queue infrastructure are still required for outbound sync. See [environment setup](docs/FEATURES.md#environment-only-role-mapping-and-sync-020-rc6).
+
+Public-page exceptions can also be set with `COGNITO_PUBLIC_PATHS=/,about,legal/*` and `COGNITO_PUBLIC_ROUTES=health,public.*`. Advanced PHP overrides remain supported; no additional environment setting is required for basic login.
 
 ## Administration API
 
@@ -154,7 +245,7 @@ Administration is opt-in and lazily constructed. OAuth login never needs IAM cre
 | `deleteIdentity($username)` | Global shared identity deletion, disabled by default |
 | `verifyEmail($username, $expectedSub, $expectedEmail)` | Separate authorized action with fresh identity/email checks and host audit |
 
-All reads and writes call host `AdminAuthorization::authorize()`. Each write additionally requires the matching `admin.features` switch; attribute writes/deletions require their configured allowlists. No attributes are writable by default. Never put another app's authorization claim in the allowlist. Verification flags cannot be set through ordinary create/update APIs. Changed email/phone values are explicitly marked unverified. Manual email verification rechecks immutable subject and current email and calls the host audit hook. A remote change between the read and write is not conditional/atomic in Cognito: hosts must serialize controlled edits and account for external writers.
+All reads and writes call `AdminAuthorization::authorize()`. Environment-enabled sync supplies a scope-limited built-in policy; general administration still requires an explicitly authorized host implementation. Each write additionally requires the matching `admin.features` switch; attribute writes/deletions require their configured allowlists. No attributes are writable by default. Never put another app's authorization claim in the allowlist. Verification flags cannot be set through ordinary create/update APIs. Changed email/phone values are explicitly marked unverified. Manual email verification rechecks immutable subject and current email and calls the host audit hook. A remote change between the read and write is not conditional/atomic in Cognito: hosts must serialize controlled edits and account for external writers.
 
 `RemoteUser` contains immutable username, attribute strings, enabled state and status. `CognitoException::reason` distinguishes `not_found`, `ambiguous_identity`, `identity_collision`, `permission_denied`, `throttled`, `temporary_failure`, `validation_conflict`, disabled features and invalid configuration. Only genuine not-found maps to null. Host authorization failures propagate. No outage is treated as permission to provision. No API infers identity providers from underscores or resets a password during account lookup/linking.
 
@@ -164,7 +255,7 @@ See `docs/iam-read-only.json` and `docs/iam-write-additions.json`. Substitute th
 
 ## Example and adoption
 
-See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
+See [the standalone example](examples/laravel-app/README.md), [AWS setup](docs/AWS-SETUP.md), [application integration](docs/APPLICATION-INTEGRATION.md), [security scope](SECURITY.md) and [verification evidence](docs/VERIFICATION.md). New optional features, migration request/response formats, Spatie setup and queue workers are documented in [FEATURES.md](docs/FEATURES.md). Run `composer test`, `composer check` and `composer analyse` from the package root. No test contacts the shared pool. CI covers the PHP 8.2 / Laravel 12 minimum and the Laravel 12/13 combinations listed above.
 
 Each developer should [install the local pre-push hook](docs/RELEASING.md#local-protection-for-every-developer) in each clone to prevent accidental direct pushes to `main`. From the repository root, run `chmod +x .githooks/pre-push` and `git config --local core.hooksPath .githooks`, then push changes through feature branches and pull requests.
 

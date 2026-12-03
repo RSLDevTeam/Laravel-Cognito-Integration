@@ -21,10 +21,14 @@ php artisan config:cache
 php artisan serve --host=localhost --port=8000
 ```
 
-Open `http://localhost:8000`. The public home page links to sign-in and `/account`. The account route uses `auth:web`; the account view includes the CSRF logout form. There are no password-login or password-reset routes. The public signed-out page requires an explicit click to sign back in.
+Open `http://localhost:8000`. The public home page links to sign-in and `/account`. The example explicitly exempts its named home route with `public_routes=['home']`. All other web routes are automatically protected by the package. The account route also uses `auth:web`; the account view includes the CSRF logout form. There are no password-login or password-reset routes. The public signed-out page requires an explicit click to sign back in.
 
 For production, use real HTTPS callback/logout URLs, `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `COGNITO_ALLOW_LOCAL_HTTP=false`, independent APP_KEY/cookie names and shared sessions/locks across nodes. The sample uses file sessions and cache for a single-node installation; review the main README before scaling.
 
 `AppServiceProvider` binds the Eloquent resolver, local access policy and optional authenticated account linker. Model fields and migrations match each other. The example requires email, blocks disabled/deleted accounts, supports multiple identities per local user and rejects email-based account claiming. Its password hash is generated only on initial creation. The role mapper is a pure, unused optional adapter.
 
 Integration tests for these exact example adapters/migrations live at the repository root in `tests/ExampleIntegrationTest.php`, alongside package feature tests. Run `composer test` from the root. They use fake HTTP, real RSA signatures and isolated SQLite databases; real hosted login is a separate staging check requiring external configuration. No AWS change is needed to run tests. Run `php tests/smoke.php` from this directory for a separate check using the example’s own Composer installation, bootstrap, views, migrations and adapters.
+
+Spatie Laravel Permission is now installed automatically through the package dependency; this minimal example continues to use its custom resolver without mapping roles. To enable the full configurable resolver, Spatie roles, migration, queue sync or password form in a consuming app, follow [optional feature setup](../../docs/FEATURES.md). Sign-in uses the Cognito domain's `/login` path with state (plus S256 PKCE and nonce in direct Cognito mode). No feature is enabled merely by installing Spatie.
+
+For environment-enabled roles/sync, use `COGNITO_ROLE_MAP` and `COGNITO_SYNC_ENABLED` with `php artisan cognito:setup` and normal migrations. This explicit command can add Spatie HasRoles to the example user model; review the source change. Standard sync uses the built-in scoped authorizer and audit table; AWS credentials/IAM and a queue worker remain deployment setup. See the environment quickstart in FEATURES.md.

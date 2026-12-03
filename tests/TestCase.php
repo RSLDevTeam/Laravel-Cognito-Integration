@@ -25,6 +25,7 @@ abstract class TestCase extends \Orchestra\Testbench\TestCase
         mkdir($this->directory.'/sessions', 0700, true);
         $app['config']->set([
             'app.key' => 'base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=',
+            'cognito.broker_compatibility' => false, // Existing strict OIDC tests remain enabled.
             'cognito.region' => 'eu-west-2', 'cognito.pool_id' => 'eu-west-2_TEST',
             'cognito.domain' => 'test.auth.eu-west-2.amazoncognito.com', 'cognito.client_id' => 'testclient',
             'cognito.callback_uri' => 'https://app.example.test/cognito/callback',

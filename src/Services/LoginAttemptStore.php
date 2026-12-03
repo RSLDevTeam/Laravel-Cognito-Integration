@@ -19,7 +19,8 @@ final class LoginAttemptStore
             array_shift($attempts);
         }
         $random = fn () => rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
-        $attempt = new LoginAttempt($random(), $random(), $random(), $this->clock->now()->getTimestamp() + $this->settings->integer('attempt_lifetime', 60, 900), $this->settings->uri('callback_uri'));
+        $broker = $this->settings->get('broker_compatibility') === true;
+        $attempt = new LoginAttempt($random(), $broker ? null : $random(), $broker ? null : $random(), $this->clock->now()->getTimestamp() + $this->settings->integer('attempt_lifetime', 60, 900), $this->settings->uri('callback_uri'));
         $attempts[] = ['state' => $attempt->state, 'nonce' => $attempt->nonce, 'verifier' => $attempt->verifier, 'expires' => $attempt->expiresAt, 'redirect_uri' => $attempt->redirectUri];
         $session->put('cognito.attempts', $attempts);
 
@@ -47,7 +48,8 @@ final class LoginAttemptStore
 
     private function clean(#[\SensitiveParameter] Session $session): array
     {
-        $entries = array_values(array_filter($session->get('cognito.attempts', []), fn ($e) => is_array($e) && isset($e['state'],$e['nonce'],$e['verifier'],$e['expires'],$e['redirect_uri']) && is_int($e['expires']) && $e['expires'] > $this->clock->now()->getTimestamp()));
+        $stored = $session->get('cognito.attempts', []);
+        $entries = array_values(array_filter(is_array($stored) ? $stored : [], fn ($e) => is_array($e) && isset($e['state'],$e['expires'],$e['redirect_uri']) && array_key_exists('verifier', $e) && ($e['verifier'] === null || is_string($e['verifier'])) && array_key_exists('nonce', $e) && ($e['nonce'] === null || is_string($e['nonce'])) && is_int($e['expires']) && $e['expires'] > $this->clock->now()->getTimestamp()));
         $session->put('cognito.attempts', $entries);
 
         return $entries;

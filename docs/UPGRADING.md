@@ -14,6 +14,38 @@ composer show rsl/laravel-cognito
 
 Check the application's `composer.json` requirement, the target release notes and the [package changelog](../CHANGELOG.md). Confirm that the target supports the application's PHP and Laravel versions. Perform the upgrade in a development branch or staging environment and retain the previous application revision and lockfile for rollback.
 
+### Full integration features (unreleased)
+
+Sign-in now targets `/login` with `client_id`, `response_type`, plus-encoded scopes and `redirect_uri`, followed by state in broker mode. The RSL broker rejects nonce/resource/max_age; release candidate 2 defaults `COGNITO_BROKER_COMPATIBILITY=true`, omitting those parameters while retaining state. Release candidate 3 additionally omits PKCE challenge/method/verifier in broker mode to match the WordPress requests. Configure the confidential broker client secret; the inspected broker requires it when PKCE is absent. For direct Cognito, set it to false to enable PKCE, send/validate nonce and use max_age on forced reauthentication. Brokers must return state; PKCE verifier enforcement applies in direct Cognito mode. In-flight attempts from the older flow expire/fail; restart sign-in after deployment.
+
+`LoginAttempt` contains state/nullable nonce/nullable verifier/expiry/redirect URI; `LoginAttemptStore::consume($session, $state)` and `IdTokenVerifier::verify($token, $nonce)` now require proof arguments. `AuthorizationClient::authorizationUrl($attempt, bool $reauthenticate = false)` supports forced sign-in. Direct callers must update these signatures.
+
+Composer installs Spatie Laravel Permission when absent. Existing Spatie installations are reused if their version satisfies the package constraint. Publish its configuration/tables if missing, review UUID/team settings, add `HasRoles` to the host model and seed existing mapped roles. Do not overwrite a host’s existing permission setup. No migration is run automatically.
+
+Merge the new configuration keys from [FEATURES.md](FEATURES.md). `attempt_limit` defaults to five. Optional role mapping, migration, sync and password routes remain disabled. Existing `UserResolver` / `AccessPolicy` bindings continue to work; role blocking is enforced before every resolver. The built-in Eloquent resolver and active-user access policy are now defaults when no host binding exists. The user model is inferred from the configured guard; existing custom bindings continue to win. Clear/rebuild config/routes, restart queue workers and test the host adapters before deployment.
+
+### Minimal configuration cleanup
+
+New installations publish a seven-key connection config and copy only seven environment values. Advanced defaults now load internally from `config/defaults.php`; existing published configs and advanced environment overrides continue to work. You may remove default-only entries from your host config, retaining intentional overrides and private secret references. Nested groups can specify just changed keys; explicit lists, including empty lists, replace their defaults. Do not overwrite an existing config or delete private credentials. Rebuild the host config cache after the upgrade. Optional features remain disabled. The package now supplies default resolver/access-policy bindings and infers the host Eloquent user model.
+
+### Automatic default bindings and migration registration
+
+Standard Eloquent applications no longer need AppServiceProvider bindings or `provisioning.model`. Existing custom bindings take precedence, and explicit configured class/model overrides are retained. Previously missing resolver/policy bindings produced a login error; the new default deliberately provisions and admits active local users from the verified pool. Keep a custom AccessPolicy when the app restricts membership beyond active-account status. AdminAuthorization and controlled legacy ownership remain explicit, denied-by-default contracts.
+
+The identity migration is registered with the normal `artisan migrate` command. Existing applied migrations with its original filename are not rerun. Review its users table/key assumptions before deployment; publish/adapt custom UUID/ULID migrations before applying, or set `provisioning.load_migrations=false`. No database migration runs on provider boot. Refresh config/routes and normal application workers after deployment.
+
+### Automatic web-route protection
+
+All routes in the web middleware group now require Cognito authentication by default, including previously public home/marketing pages. Configure `public_routes` (route-name patterns) and/or `public_paths` (URL patterns) before rollout for pages intended to stay public. Actual package sign-in/callback/logout/signed-out/reauthentication routes are exempt without a broad prefix bypass. Password routes keep their own sensitive-action middleware. Non-web API routes are unaffected.
+
+Existing `auth` routes redirect to Cognito first, and local-only sessions do not qualify. To retain an earlier manually selected scope, set `protect_web_routes=false`; explicit `cognito` middleware continues working. Refresh config/routes and test guest redirects, exceptions, signed callbacks and logout before deployment.
+
+### Environment-driven roles and sync
+
+A nonempty `COGNITO_ROLE_MAP` now enables inbound role mapping and approved-role creation; `COGNITO_SYNC_ENABLED=true` enables registration/profile sync and, with a role map, role sync. Independent existing switches override the master. Run `cognito:setup` explicitly to prepare Spatie's model trait/config/migration, then normal migrations and worker restart. The command can modify the host user model; review and commit those changes. It preserves existing custom role implementations instead of replacing them.
+
+When sync is enabled, its audit migration is registered and a built-in authorizer permits only the sync scope's create/update/read operations. Custom authorization bindings still take precedence. Missing host authorization no longer blocks the standard sync job; it still blocks general administration, passwords, verification and deletion. Keep IAM permissions scoped to the pool and only required actions. Merge/remove stale published defaults only when deliberately adopting environment-derived settings; explicit restrictive host configuration remains authoritative.
+
 ## 2. Choose the correct update command
 
 ### Existing compatible range, such as ^0.1

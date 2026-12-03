@@ -4,6 +4,7 @@ namespace RSL\LaravelCognito\Http\Controllers;
 
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Factory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,8 +15,10 @@ use RSL\LaravelCognito\Exceptions\CognitoException;
 use RSL\LaravelCognito\Services\AuthorizationClient;
 use RSL\LaravelCognito\Services\IdTokenVerifier;
 use RSL\LaravelCognito\Services\LoginAttemptStore;
+use RSL\LaravelCognito\Services\RoleRules;
 use RSL\LaravelCognito\Services\SafeRedirect;
 use RSL\LaravelCognito\Services\Settings;
+use RSL\LaravelCognito\Services\SyncContext;
 
 final class AuthenticationController
 {
@@ -48,7 +51,18 @@ final class AuthenticationController
             $this->requireLock($request);
             $this->guard();
 
-            return new RedirectResponse($this->oauth->authorizationUrl($this->attempts->create($request->session()), $request->query('identity_provider')));
+            return new RedirectResponse($this->oauth->authorizationUrl($this->attempts->create($request->session())));
+        } catch (\Throwable) {
+            return $this->failure();
+        }
+    }
+
+    public function reauthenticate(Request $request): RedirectResponse|Response
+    {
+        try {
+            $this->requireLock($request);
+
+            return new RedirectResponse($this->oauth->authorizationUrl($this->attempts->create($request->session()), true));
         } catch (\Throwable) {
             return $this->failure();
         }
@@ -69,14 +83,27 @@ final class AuthenticationController
             }
             $identity = $this->verifier->verify($this->oauth->exchange($code, $attempt), $attempt->nonce);
             // Resolve application bindings only after cryptographic and protocol verification.
-            $user = app(UserResolver::class)->resolve($identity);
+            app(RoleRules::class)->assertAllowed($identity);
+            $user = app(SyncContext::class)->inbound(fn () => app(UserResolver::class)->resolve($identity));
             if (! app(AccessPolicy::class)->allows($user, $identity)) {
                 throw new CognitoException('access_denied');
             }
             $fallback = $this->redirects->local($this->settings->get('fallback'));
+            if ($user instanceof Model && $user->wasRecentlyCreated && $this->settings->get('first_login_redirect')) {
+                $fallback = $this->redirects->local($this->settings->get('first_login_redirect'), $fallback);
+            }
             $destination = $this->redirects->local($request->session()->pull('url.intended'), $fallback);
             $guard->login($user);
             $request->session()->regenerate();
+            $request->session()->forget('auth.password_confirmed_at');
+            $request->session()->put('cognito.authenticated', ['user' => (string) $user->getAuthIdentifier(), 'issuer' => $identity->issuer, 'subject' => $identity->subject, 'guard' => $this->settings->get('guard')]);
+            // Only an actual recent Cognito authentication qualifies for sensitive actions.
+            $authTime = $identity->claim('auth_time');
+            if (is_int($authTime) && $authTime <= time() + 30 && $authTime >= time() - (int) $this->settings->get('password.recent_seconds', 300)) {
+                $request->session()->put('cognito.recent_at', $authTime);
+            } else {
+                $request->session()->forget('cognito.recent_at');
+            }
 
             return (new RedirectResponse($destination))->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
         } catch (\Throwable) {

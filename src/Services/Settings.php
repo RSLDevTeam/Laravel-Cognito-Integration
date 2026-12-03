@@ -11,6 +11,23 @@ final class Settings
 
     public function get(string $key, mixed $default = null): mixed
     {
+        if (in_array($key, ['region', 'pool_id', 'sync.registration', 'sync.profile', 'sync.roles', 'sync.role_attribute', 'sync.execution', 'admin.enabled', 'admin.features.create', 'admin.features.update', 'admin.create_attributes', 'admin.update_attributes'], true)) {
+            $overrides = app(SyncSetup::class)->overrides();
+            if (array_key_exists($key, $overrides)) {
+                return $overrides[$key];
+            }
+        }
+        if (in_array($key, ['roles.enabled', 'roles.map', 'roles.create_mapped'], true)) {
+            $saved = app(RoleSetup::class)->saved();
+            if ($saved !== null) {
+                return match ($key) {
+                    'roles.map' => $saved['map'],
+                    'roles.enabled' => $saved['map'] !== [],
+                    'roles.create_mapped' => false,
+                };
+            }
+        }
+
         return $this->config->get('cognito.'.$key, $default);
     }
 

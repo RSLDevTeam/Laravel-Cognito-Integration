@@ -10,17 +10,27 @@ final class AuthorizationClient
 {
     public function __construct(private Settings $settings, private Factory $http) {}
 
-    public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, mixed $provider = null): string
+    public function authorizationUrl(#[\SensitiveParameter] LoginAttempt $attempt, bool $reauthenticate = false): string
     {
-        $params = ['response_type' => 'code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'scope' => 'openid email profile', 'state' => $attempt->state, 'nonce' => $attempt->nonce, 'code_challenge' => $attempt->challenge(), 'code_challenge_method' => 'S256'];
-        if ($provider !== null) {
-            if (! is_string($provider) || ! in_array($provider, $this->settings->get('identity_providers', []), true)) {
-                throw new CognitoException('invalid_identity_provider');
-            }
-            $params['identity_provider'] = $provider;
+        $params = ['client_id' => $this->settings->clientId(), 'response_type' => 'code', 'scope' => 'openid email profile', 'redirect_uri' => $attempt->redirectUri, 'state' => $attempt->state];
+
+        if ($attempt->verifier !== null) {
+            $params['code_challenge'] = $attempt->challenge();
+            $params['code_challenge_method'] = 'S256';
         }
 
-        return $this->settings->domain().'/oauth2/authorize?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+        if ($attempt->nonce !== null) {
+            $params['nonce'] = $attempt->nonce;
+        }
+
+        if ($reauthenticate) {
+            $params['prompt'] = 'login';
+            if ($this->settings->get('broker_compatibility') !== true) {
+                $params['max_age'] = '0';
+            }
+        }
+
+        return $this->settings->domain().'/login?'.http_build_query($params, '', '&', PHP_QUERY_RFC1738);
     }
 
     public function exchange(#[\SensitiveParameter] string $code, #[\SensitiveParameter] LoginAttempt $attempt): string
@@ -34,7 +44,11 @@ final class AuthorizationClient
             $request = $request->withBasicAuth($this->settings->clientId(), $secret);
         }
         try {
-            $response = $request->post($this->settings->domain().'/oauth2/token', ['grant_type' => 'authorization_code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'code' => $code, 'code_verifier' => $attempt->verifier]);
+            $parameters = ['grant_type' => 'authorization_code', 'client_id' => $this->settings->clientId(), 'redirect_uri' => $attempt->redirectUri, 'code' => $code];
+            if ($attempt->verifier !== null) {
+                $parameters['code_verifier'] = $attempt->verifier;
+            }
+            $response = $request->post($this->settings->domain().'/oauth2/token', $parameters);
             $data = $response->json();
             if (! $response->successful() || ! is_array($data) || ! isset($data['id_token']) || ! is_string($data['id_token']) || $data['id_token'] === '' || strlen($data['id_token']) > 65536) {
                 throw new CognitoException('token_exchange_failed');

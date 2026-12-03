@@ -4,6 +4,6 @@
 <body><main style="max-width:38rem;margin:4rem auto;padding:2rem;font:1rem/1.6 system-ui,sans-serif">
     <h1>Welcome</h1>
     <p><a href="{{ route(config('cognito.routes.name_prefix').'login') }}">Sign in to continue</a></p>
-    <p>Cognito role setup is available after installation or an update. Installers can use their code to get started.</p>
+    <p>Cognito role setup is available after installation or an update. Open setup to choose whether to sync users and configure role mapping.</p>
     @include('cognito::role-setup-notice', ['installer' => true])
 </main></body></html>

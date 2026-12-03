@@ -49,11 +49,23 @@ final class RoleSetup
     public function localRoles(): array
     {
         $model = config('permission.models.role');
-        if (! is_string($model) || ! Schema::hasTable(config('permission.table_names.roles', 'roles'))) {
+        if (! is_string($model) || ! $this->rolesReady()) {
             return [];
         }
 
         return $model::where('guard_name', config('cognito.guard'))->orderBy('name')->pluck('name')->all();
+    }
+
+    public function rolesReady(): bool
+    {
+        return Schema::hasTable(config('permission.table_names.roles', 'roles'));
+    }
+
+    public function mappableRoles(): array
+    {
+        $protected = array_map('mb_strtolower', $this->protectedRoles());
+
+        return array_values(array_filter($this->localRoles(), fn (string $name) => ! in_array(mb_strtolower($name), $protected, true)));
     }
 
     public function protectedRoles(): array

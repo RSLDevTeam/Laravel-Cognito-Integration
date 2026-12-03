@@ -15,6 +15,6 @@ final class WebsiteMigrations
         $pending = array_diff_key($files, array_flip($ran));
         $hashes = array_map(fn ($file) => hash_file('sha256', $file), $pending);
 
-        return ['files' => $pending, 'fingerprint' => hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR))];
+        return ['files' => $pending, 'hashes' => $hashes, 'fingerprint' => hash('sha256', json_encode($hashes, JSON_THROW_ON_ERROR))];
     }
 }

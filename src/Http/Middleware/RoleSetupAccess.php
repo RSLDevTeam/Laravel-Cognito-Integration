@@ -25,12 +25,14 @@ final class RoleSetupAccess
                 return redirect()->route(config('cognito.routes.name_prefix').'role-setup')
                     ->withHeaders(['Cache-Control' => 'no-store', 'Referrer-Policy' => 'no-referrer']);
             }
-            $temporary = $links->allows($request->session()->get(RoleSetupLink::SESSION_KEY));
+            $pending = $links->installerPending();
+            $temporary = $pending || $links->allows($request->session()->get(RoleSetupLink::SESSION_KEY));
             if (! $temporary) {
                 $user = $request->user(config('cognito.guard'));
                 abort_unless($user && Gate::forUser($user)->allows('cognito-manage-role-setup'), 403);
             }
             $request->attributes->set('cognito.temporary_role_setup', $temporary);
+            $request->attributes->set('cognito.pending_role_setup', $pending);
             $response = $next($request);
             if ($request->attributes->get('cognito.role_mapping_saved') === true) {
                 $links->revoke();

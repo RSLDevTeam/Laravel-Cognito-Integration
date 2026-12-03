@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — direct pending setup
+
+- Replace the full prefilled role list with an add/remove mapping builder and a role dropdown with removable selections, preserving saved mappings and validation input.
+
+- Combine publishing the role seeder, preparing permission/model support, applying reviewed migrations and seeding roles into one website button. Stop on failure and preserve setup access for retry.
+
+- Remove the installer-code screen and open setup directly while a release is pending. Close public setup when settings and role mapping are saved.
+- Ask whether to sync users at the top of the form, keep all sync inactive until save, and require a valid mapping before enabling role sync.
+
 ## 0.2.0-rc.8 — website installer and encrypted sync configuration
 
 - Show a website setup button after installation or a package update, unlocked without login by a private installer code printed during package discovery. Revoke installer access when settings and role mapping are saved.

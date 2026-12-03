@@ -166,7 +166,7 @@ final class RoleSetupScreenTest extends TestCase
     public function test_administrator_can_publish_and_seed_explicitly_without_overwriting_files(): void
     {
         $this->administrator();
-        $this->get('/cognito/role-setup')->assertOk()->assertSee('Publish role seeder')->assertSee('Save setup and role mapping');
+        $this->get('/cognito/role-setup')->assertOk()->assertSee('Prepare database')->assertSee('Save setup and role mapping');
         $this->assertSame(0, Role::count());
         $this->post('/cognito/role-setup/seed')->assertStatus(422);
         $this->post('/cognito/role-setup/publish')->assertRedirect();
@@ -204,6 +204,40 @@ final class RoleSetupScreenTest extends TestCase
             $this->postJson('/cognito/role-setup', ['mappings' => [['source' => 'student', 'targets' => [$role]]]])->assertUnprocessable();
         }
         $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
+    }
+
+    public function test_mapping_builder_starts_empty_and_only_renders_existing_mappings(): void
+    {
+        $this->administrator();
+        config(['app.name' => 'Music & Lessons']);
+        Role::create(['name' => 'learner', 'guard_name' => 'web']);
+        $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', [])
+            ->assertSee('Create a role in Music & Lessons')->assertSee('Roles in Music & Lessons')
+            ->assertSee('Add role mapping')->assertSee('No role mappings added.')->assertDontSee('name="mappings[0][source]"', false);
+        app(RoleSetup::class)->save(['student' => ['learner']]);
+        $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', [['source' => 'student', 'targets' => ['learner']]])
+            ->assertSee('type="hidden" name="mappings[0][targets][]" value="learner"', false)
+            ->assertSee('name="mappings[0][source]"', false)->assertDontSee('name="mappings[1][source]"', false);
+    }
+
+    public function test_removing_all_mapping_rows_can_save_an_empty_mapping(): void
+    {
+        $this->administrator();
+        app(RoleSetup::class)->save(['student' => ['learner']]);
+        $this->post('/cognito/role-setup', ['mappings_present' => '1'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([], app(RoleSetup::class)->saved()['map']);
+    }
+
+    public function test_validation_does_not_restore_rows_the_user_removed(): void
+    {
+        $this->administrator();
+        app(RoleSetup::class)->save(['student' => ['learner']]);
+        $this->post('/cognito/role-setup', ['mappings_present' => '1', 'sync' => [
+            'enabled' => '1', 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST',
+            'roles' => '1', 'role_attribute' => 'custom:user_role',
+        ]])->assertRedirect()->assertSessionHasErrors('mappings');
+        $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', []);
+        $this->assertSame(['student' => ['learner']], app(RoleSetup::class)->saved()['map']);
     }
 
     public function test_setup_notice_is_only_shown_to_authorized_administrators_until_reviewed(): void

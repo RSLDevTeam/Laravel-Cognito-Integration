@@ -26,7 +26,7 @@ final class RoleSetupLink
     }
 
     /** Preserve live sessions, renew unfinished setup, and reopen only for new releases. */
-    public function ensureForVersion(string $version): ?string
+    public function ensureForVersion(string $version): bool
     {
         return $this->synchronized(function () use ($version) {
             $marker = $this->installationPath();
@@ -34,13 +34,12 @@ final class RoleSetupLink
             if (($previous['version'] ?? null) === $version) {
                 $this->renewExpiredUnderLock();
 
-                return null;
+                return false;
             }
-            $code = strtoupper(bin2hex(random_bytes(10)));
             $this->writePrivateLink($this->mint());
-            (new Filesystem)->replace($marker, json_encode(['version' => $version, 'code_hash' => hash('sha256', $code), 'mapping_hash' => $this->mappingHash()], JSON_THROW_ON_ERROR), 0600);
+            (new Filesystem)->replace($marker, json_encode(['version' => $version, 'pending' => true, 'mapping_hash' => $this->mappingHash()], JSON_THROW_ON_ERROR), 0600);
 
-            return implode('-', str_split($code, 5));
+            return true;
         });
     }
 
@@ -61,22 +60,9 @@ final class RoleSetupLink
     {
         $installation = $this->installation();
 
-        return is_string($installation['code_hash'] ?? null) && ($installation['mapping_hash'] ?? null) === $this->mappingHash();
-    }
-
-    public function claimInstallerCode(mixed $code): ?string
-    {
-        return $this->synchronized(function () use ($code) {
-            if (! is_string($code) || strlen($code) > 64 || ! $this->installerPending()) {
-                return null;
-            }
-            $normalized = strtoupper(str_replace(['-', ' '], '', trim($code)));
-            if (! hash_equals($this->installation()['code_hash'], hash('sha256', $normalized))) {
-                return null;
-            }
-
-            return $this->redeem($this->mint());
-        });
+        // Recognize pending installations made by the earlier code-based setup too.
+        return (($installation['pending'] ?? false) === true || is_string($installation['code_hash'] ?? null))
+            && ($installation['mapping_hash'] ?? null) === $this->mappingHash();
     }
 
     /** Web requests renew only existing expired setup; completed setup stays closed. */
@@ -176,8 +162,8 @@ final class RoleSetupLink
     {
         (new Filesystem)->delete([$this->path(), $this->privateLinkPath()]);
         $installation = $this->installation();
-        if (isset($installation['code_hash'])) {
-            unset($installation['code_hash'], $installation['mapping_hash']);
+        if (isset($installation['code_hash']) || isset($installation['pending'])) {
+            unset($installation['code_hash'], $installation['pending'], $installation['mapping_hash']);
             (new Filesystem)->replace($this->installationPath(), json_encode($installation, JSON_THROW_ON_ERROR), 0600);
         }
     }

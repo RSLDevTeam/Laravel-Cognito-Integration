@@ -69,11 +69,11 @@ final class ProtectWebRoutes
     {
         $route = $request->route();
         $action = $route->getActionName();
-        if (in_array($action, [InstallerSetupController::class.'@show', InstallerSetupController::class.'@unlock'], true)) {
+        if ($action === InstallerSetupController::class.'@show') {
             return true;
         }
         // Setup has its own installer-link or administrator authorization.
-        if (in_array($action, array_map(fn ($method) => RoleSetupController::class.'@'.$method, ['show', 'save', 'publish', 'seed', 'prepare', 'migrate']), true)
+        if (in_array($action, array_map(fn ($method) => RoleSetupController::class.'@'.$method, ['show', 'save', 'publish', 'seed', 'prepare', 'migrate', 'initialize', 'createRole']), true)
             && in_array(RoleSetupAccess::class, $route->gatherMiddleware(), true)) {
             return true;
         }

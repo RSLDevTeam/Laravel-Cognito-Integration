@@ -102,11 +102,10 @@ final class CognitoServiceProvider extends ServiceProvider
                 if ($event->command === 'package:discover' && $event->exitCode === 0
                     && config('cognito.routes.enabled') && config('cognito.roles.adapter') === SpatieRoleAdapter::class
                     && ! config('permission.teams')) {
-                    $code = $this->app->make(RoleSetupLink::class)->ensureForVersion($this->app->make(RoleSetup::class)->version());
-                    if ($code !== null) {
+                    $opened = $this->app->make(RoleSetupLink::class)->ensureForVersion($this->app->make(RoleSetup::class)->version());
+                    if ($opened) {
                         $event->output->writeln('<info>Cognito role setup: '.route(config('cognito.routes.name_prefix').'setup').'</info>');
-                        $event->output->writeln('<info>Installer code: '.$code.'</info>');
-                        $event->output->writeln('Keep this code private. It stops working when the role mapping is saved.');
+                        $event->output->writeln('Setup is open without login until settings and role mapping are saved.');
                     }
                 }
             });
@@ -122,7 +121,6 @@ final class CognitoServiceProvider extends ServiceProvider
             }
         });
         RateLimiter::for('cognito-migration', fn ($request) => Limit::perMinute((int) config('cognito.migration.requests_per_minute', 30))->by($request->ip()));
-        RateLimiter::for('cognito-installer', fn ($request) => Limit::perMinute(5)->by((string) $request->ip()));
         RateLimiter::for('cognito-password', fn ($request) => Limit::perMinute((int) config('cognito.password.requests_per_minute', 5))->by((string) ($request->user(config('cognito.guard'))?->getAuthIdentifier() ?? $request->ip())));
         $settings = $this->app->make(Settings::class);
         $syncEnabled = $settings->get('sync.registration') || $settings->get('sync.profile') || $settings->get('sync.roles');

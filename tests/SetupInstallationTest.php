@@ -75,7 +75,7 @@ final class SetupInstallationTest extends TestCase
         $current = $this->token();
         $this->assertNotSame($old, $current);
         $this->assertSame($saved, file_get_contents(app(RoleSetup::class)->path()));
-        $this->get('/cognito/role-setup')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertOk();
         $this->get('/cognito/role-setup?setup_token='.$old)->assertForbidden();
         $this->get('/cognito/role-setup?setup_token='.$current)->assertRedirect();
         $this->travel(31)->minutes();
@@ -102,7 +102,7 @@ final class SetupInstallationTest extends TestCase
         $old = $this->token();
         $this->travel(30)->minutes();
         $response = $this->get('/cognito/role-setup');
-        $response->assertForbidden();
+        $response->assertOk();
         $renewed = $this->token();
         $this->assertNotSame($old, $renewed);
         $response->assertDontSee($renewed);
@@ -118,7 +118,7 @@ final class SetupInstallationTest extends TestCase
         $this->get('/cognito/role-setup')->assertOk();
         $this->assertFileDoesNotExist(app(RoleSetupLink::class)->privateLinkPath());
         $this->travel(1)->minutes();
-        $this->get('/cognito/role-setup')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertOk();
         $final = $this->token();
         $this->get('/cognito/role-setup?setup_token='.$final)->assertRedirect();
         $this->post('/cognito/role-setup', ['mappings' => []])->assertOk();

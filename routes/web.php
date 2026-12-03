@@ -10,11 +10,12 @@ use RSL\LaravelCognito\Http\Middleware\RoleSetupAccess;
 
 Route::middleware('web')->prefix(config('cognito.routes.prefix'))->name(config('cognito.routes.name_prefix'))->group(function () {
     Route::get('setup', [InstallerSetupController::class, 'show'])->name('setup');
-    Route::post('setup', [InstallerSetupController::class, 'unlock'])->middleware('throttle:cognito-installer')->name('setup.unlock');
     Route::middleware(RoleSetupAccess::class)->group(function () {
         Route::get('role-setup', [RoleSetupController::class, 'show'])->name('role-setup');
         Route::post('role-setup/publish', [RoleSetupController::class, 'publish'])->name('role-setup.publish');
         Route::post('role-setup/prepare', [RoleSetupController::class, 'prepare'])->name('role-setup.prepare');
+        Route::post('role-setup/initialize', [RoleSetupController::class, 'initialize'])->name('role-setup.initialize');
+        Route::post('role-setup/roles', [RoleSetupController::class, 'createRole'])->name('role-setup.roles');
         Route::post('role-setup/migrate', [RoleSetupController::class, 'migrate'])->name('role-setup.migrate');
         Route::post('role-setup/seed', [RoleSetupController::class, 'seed'])->name('role-setup.seed');
         Route::post('role-setup', [RoleSetupController::class, 'save'])->name('role-setup.save');

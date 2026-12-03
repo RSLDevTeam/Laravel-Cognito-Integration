@@ -41,19 +41,20 @@ final class SyncSetupTest extends TestCase
         (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php')->up();
         (require __DIR__.'/../vendor/spatie/laravel-permission/database/migrations/create_permission_tables.php.stub')->up();
         Queue::fake();
+        Role::firstOrCreate(['name' => 'learner', 'guard_name' => 'web']);
         $this->unlock();
     }
 
     private function unlock(): void
     {
-        $code = app(RoleSetupLink::class)->ensureForVersion(bin2hex(random_bytes(8)));
-        $this->post('/cognito/setup', ['installer_code' => $code])->assertRedirect('/cognito/role-setup');
+        app(RoleSetupLink::class)->ensureForVersion(bin2hex(random_bytes(8)));
+        $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
     }
 
     private function payload(array $overrides = []): array
     {
         return array_replace_recursive([
-            'mappings' => [],
+            'mappings' => [['source' => 'student', 'targets' => ['learner']]],
             'sync' => ['enabled' => true, 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST', 'registration' => true, 'profile' => true, 'roles' => true, 'role_attribute' => 'custom:user_role'],
             'aws_access_key' => self::ACCESS, 'aws_secret_key' => self::SECRET,
         ], $overrides);
@@ -87,7 +88,7 @@ final class SyncSetupTest extends TestCase
         Queue::assertPushed(SyncUser::class, fn ($job) => $job->kind === 'registration');
         $user->update(['name' => 'Changed']);
         Queue::assertPushed(SyncUser::class, fn ($job) => $job->kind === 'profile');
-        Role::create(['name' => 'learner', 'guard_name' => 'web']);
+        Role::firstOrCreate(['name' => 'learner', 'guard_name' => 'web']);
         $user->assignRole('learner');
         Queue::assertPushed(SyncUser::class, fn ($job) => $job->kind === 'roles');
         $this->assertFalse(app(Settings::class)->get('admin.features.set_password'));

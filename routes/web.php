@@ -5,19 +5,20 @@ use RSL\LaravelCognito\Http\Controllers\AuthenticationController;
 use RSL\LaravelCognito\Http\Controllers\InstallerSetupController;
 use RSL\LaravelCognito\Http\Controllers\PasswordController;
 use RSL\LaravelCognito\Http\Controllers\RoleSetupController;
+use RSL\LaravelCognito\Http\Controllers\SettingsController;
 use RSL\LaravelCognito\Http\Middleware\RecentAuthentication;
 use RSL\LaravelCognito\Http\Middleware\RoleSetupAccess;
 
 Route::middleware('web')->prefix(config('cognito.routes.prefix'))->name(config('cognito.routes.name_prefix'))->group(function () {
-    Route::get('setup', [InstallerSetupController::class, 'show'])->name('setup');
+    Route::get('settings', [SettingsController::class, 'show'])->name('settings');
+    Route::post('settings', [SettingsController::class, 'update'])->name('settings.update');
     Route::middleware(RoleSetupAccess::class)->group(function () {
+        Route::get('setup', [InstallerSetupController::class, 'show'])->name('setup');
         Route::get('role-setup', [RoleSetupController::class, 'show'])->name('role-setup');
-        Route::post('role-setup/publish', [RoleSetupController::class, 'publish'])->name('role-setup.publish');
-        Route::post('role-setup/prepare', [RoleSetupController::class, 'prepare'])->name('role-setup.prepare');
         Route::post('role-setup/initialize', [RoleSetupController::class, 'initialize'])->name('role-setup.initialize');
         Route::post('role-setup/roles', [RoleSetupController::class, 'createRole'])->name('role-setup.roles');
-        Route::post('role-setup/migrate', [RoleSetupController::class, 'migrate'])->name('role-setup.migrate');
-        Route::post('role-setup/seed', [RoleSetupController::class, 'seed'])->name('role-setup.seed');
+        Route::patch('role-setup/roles', [RoleSetupController::class, 'renameRole'])->name('role-setup.roles.rename');
+        Route::delete('role-setup/roles', [RoleSetupController::class, 'deleteRole'])->name('role-setup.roles.delete');
         Route::post('role-setup', [RoleSetupController::class, 'save'])->name('role-setup.save');
     });
     // Hold the session lock for the complete callback, including network and local resolution.

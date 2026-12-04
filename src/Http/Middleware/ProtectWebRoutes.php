@@ -3,7 +3,6 @@
 namespace RSL\LaravelCognito\Http\Middleware;
 
 use Closure;
-use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -12,8 +11,8 @@ use RSL\LaravelCognito\Http\Controllers\AuthenticationController;
 use RSL\LaravelCognito\Http\Controllers\InstallerSetupController;
 use RSL\LaravelCognito\Http\Controllers\PasswordController;
 use RSL\LaravelCognito\Http\Controllers\RoleSetupController;
+use RSL\LaravelCognito\Http\Controllers\SettingsController;
 use RSL\LaravelCognito\Services\RoleSetup;
-use RSL\LaravelCognito\Services\RoleSetupLink;
 use RSL\LaravelCognito\Services\Settings;
 
 /** Automatically protects the web group; API routes keep their own authentication. */
@@ -23,9 +22,6 @@ final class ProtectWebRoutes
 
     public function handle(Request $request, Closure $next): mixed
     {
-        if (config('cognito.routes.enabled') && config('cognito.roles.adapter') === SpatieRoleAdapter::class && ! config('permission.teams')) {
-            app(RoleSetupLink::class)->renewExpired();
-        }
         if ($this->settings->get('protect_web_routes') !== true || $this->packageEndpoint($request)) {
             return $this->notice($request, $next($request));
         }
@@ -39,22 +35,18 @@ final class ProtectWebRoutes
             || $request->routeIs(config('cognito.routes.name_prefix').'role-setup*', config('cognito.routes.name_prefix').'setup*')) {
             return $response;
         }
-        $installer = config('cognito.roles.adapter') === SpatieRoleAdapter::class && ! config('permission.teams') && app(RoleSetupLink::class)->installerPending();
-        if ($installer && $response instanceof RedirectResponse && $response->getTargetUrl() === route(config('cognito.routes.name_prefix').'login')) {
-            return response()->view('cognito::setup-welcome')->header('Cache-Control', 'no-store');
-        }
         if (! $response instanceof Response || ! $response->isSuccessful() || ! str_contains($response->headers->get('Content-Type', ''), 'text/html')) {
             return $response;
         }
         $administrator = false;
-        if (! $installer && Gate::has('cognito-manage-role-setup')) {
+        if (config('cognito.roles.adapter') === SpatieRoleAdapter::class && ! config('permission.teams') && Gate::has('cognito-manage-role-setup')) {
             $user = $request->user($this->settings->get('guard'));
             $administrator = $user && Gate::forUser($user)->allows('cognito-manage-role-setup') && app(RoleSetup::class)->pending();
         }
-        if ($installer || $administrator) {
+        if ($administrator) {
             $content = $response->getContent();
             if (is_string($content) && stripos($content, '</body>') !== false) {
-                $banner = view('cognito::role-setup-notice', ['installer' => $installer])->render();
+                $banner = view('cognito::role-setup-notice')->render();
                 $response->setContent(str_ireplace('</body>', $banner.'</body>', $content));
                 $response->headers->set('Cache-Control', 'private, no-store');
                 $response->headers->remove('Content-Length');
@@ -69,11 +61,12 @@ final class ProtectWebRoutes
     {
         $route = $request->route();
         $action = $route->getActionName();
-        if ($action === InstallerSetupController::class.'@show') {
+        // Settings always enforce their administrator gate in the controller.
+        if (in_array($action, [SettingsController::class.'@show', SettingsController::class.'@update'], true)) {
             return true;
         }
-        // Setup has its own installer-link or administrator authorization.
-        if (in_array($action, array_map(fn ($method) => RoleSetupController::class.'@'.$method, ['show', 'save', 'publish', 'seed', 'prepare', 'migrate', 'initialize', 'createRole']), true)
+        // Exempt only endpoints that enforce their own administrator gate.
+        if (in_array($action, [InstallerSetupController::class.'@show', RoleSetupController::class.'@show', RoleSetupController::class.'@save', RoleSetupController::class.'@initialize', RoleSetupController::class.'@createRole', RoleSetupController::class.'@renameRole', RoleSetupController::class.'@deleteRole'], true)
             && in_array(RoleSetupAccess::class, $route->gatherMiddleware(), true)) {
             return true;
         }

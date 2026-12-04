@@ -22,7 +22,7 @@ final class RecentAuthentication
         }
         $session = $request->session();
         $proof = $session->get('cognito.authenticated');
-        $cognitoTime = is_array($proof) && ($proof['guard'] ?? null) === $this->settings->get('guard') && ($proof['user'] ?? null) === (string) $user->getAuthIdentifier() ? $session->get('cognito.recent_at', 0) : 0;
+        $cognitoTime = is_array($proof) && ($proof['issuer'] ?? null) === $this->settings->issuer() && ($proof['guard'] ?? null) === $this->settings->get('guard') && ($proof['user'] ?? null) === (string) $user->getAuthIdentifier() ? $session->get('cognito.recent_at', 0) : 0;
         $confirmedUser = $request->user(config('auth.defaults.guard'));
         $localTime = $confirmedUser && get_class($confirmedUser) === get_class($user) && (string) $confirmedUser->getAuthIdentifier() === (string) $user->getAuthIdentifier() ? (int) $session->get('auth.password_confirmed_at', 0) : 0;
         $time = max(is_int($cognitoTime) ? $cognitoTime : 0, $localTime);

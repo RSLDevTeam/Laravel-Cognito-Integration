@@ -100,8 +100,9 @@ final class LocalUserSync
         $values = ($registration || $profile) ? $this->profile($user) : [];
         if ($roleSync) {
             $remoteRoles = [];
+            $currentRoles = $this->roles->adapter()->roles($user);
             foreach ($this->settings->get('roles.map', []) as $remoteRole => $localRoles) {
-                if (array_intersect((array) $localRoles, $this->roles->adapter()->roles($user)) !== []) {
+                if (array_intersect((array) $localRoles, $currentRoles) !== []) {
                     $remoteRoles[] = $remoteRole;
                 }
             }

@@ -18,6 +18,7 @@ use RSL\LaravelCognito\Jobs\SyncUser;
 use RSL\LaravelCognito\Services\CognitoAdminService;
 use RSL\LaravelCognito\Services\LocalUsers;
 use RSL\LaravelCognito\Services\LocalUserSync;
+use RSL\LaravelCognito\Services\RoleRules;
 use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\SyncContext;
 use RSL\LaravelCognito\Support\EnvironmentOptions;
@@ -80,6 +81,7 @@ final class EnvironmentFeaturesTest extends TestCase
         $this->environment(['COGNITO_ROLE_MAP' => '{"staff":"staff"}', 'COGNITO_SYNC_ENABLED' => 'true']);
         $this->assertTrue(config('cognito.roles.enabled'));
         $this->assertTrue(config('cognito.roles.create_mapped'));
+        $this->assertFalse(config('cognito.provisioning.create_users'));
         $this->assertTrue(config('cognito.sync.registration'));
         $this->assertTrue(config('cognito.sync.profile'));
         $this->assertTrue(config('cognito.sync.roles'));
@@ -106,7 +108,7 @@ final class EnvironmentFeaturesTest extends TestCase
 
     public function test_roles_from_env_are_created_only_from_the_map_and_privileged_roles_are_never_granted(): void
     {
-        $this->environment(['COGNITO_ROLE_MAP' => '{"staff":"local_staff","power":"admin"}']);
+        $this->environment(['COGNITO_AUTO_CREATE_USERS' => 'true', 'COGNITO_ROLE_MAP' => '{"staff":"local_staff","power":"admin"}']);
         $identity = new VerifiedIdentity(array_replace($this->claims(), ['custom:user_role' => 'staff,power,unknown']));
         $user = app(UserResolver::class)->resolve($identity);
         $this->assertTrue($user->hasRole('local_staff'));
@@ -115,9 +117,33 @@ final class EnvironmentFeaturesTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_privileged_mapping_is_case_insensitive_and_cannot_be_enabled_by_clearing_preserved_roles(): void
+    {
+        config([
+            'cognito.provisioning.create_users' => true,
+            'cognito.roles.enabled' => true,
+            'cognito.roles.create_mapped' => true,
+            'cognito.roles.preserve' => [],
+            'cognito.roles.map' => ['power' => ['admin', 'Admin', 'administrator', 'ADMINISTRATOR', 'super_admin']],
+        ]);
+        $user = app(UserResolver::class)->resolve(new VerifiedIdentity(array_replace($this->claims(), ['custom:user_role' => 'power'])));
+        $this->assertSame([], $user->getRoleNames()->all());
+        $this->assertSame(0, Role::count());
+        $user->assignRole(Role::create(['name' => 'administrator', 'guard_name' => 'web']));
+        app(RoleRules::class)->apply($user, new VerifiedIdentity($this->claims()));
+        $this->assertTrue($user->fresh()->hasRole('administrator'));
+    }
+
+    public function test_blocked_roles_are_checked_in_the_configured_claim(): void
+    {
+        config(['cognito.roles.claim' => 'custom:membership', 'cognito.blocked_roles' => ['suspended']]);
+        $this->expectExceptionMessage('blocked_role');
+        app(UserResolver::class)->resolve(new VerifiedIdentity(array_replace($this->claims(), ['custom:membership' => 'suspended'])));
+    }
+
     public function test_inferred_model_role_events_queue_sync_and_inbound_provisioning_does_not_loop(): void
     {
-        $this->environment(['COGNITO_ROLE_MAP' => '{"staff":"staff"}', 'COGNITO_SYNC_ENABLED' => 'true']);
+        $this->environment(['COGNITO_AUTO_CREATE_USERS' => 'true', 'COGNITO_ROLE_MAP' => '{"staff":"staff"}', 'COGNITO_SYNC_ENABLED' => 'true']);
         $user = app(UserResolver::class)->resolve(new VerifiedIdentity(array_replace($this->claims(), ['custom:user_role' => 'staff'])));
         Queue::assertNothingPushed();
         $user->removeRole('staff');

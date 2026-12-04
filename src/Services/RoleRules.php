@@ -25,11 +25,23 @@ final class RoleRules
 
     public function assertAllowed(VerifiedIdentity $identity): void
     {
-        foreach ($this->values($identity->claim('custom:user_role')) as $role) {
-            if (in_array($role, $this->settings->get('blocked_roles', []), true)) {
-                throw new CognitoException('blocked_role');
+        foreach (array_unique(['custom:user_role', $this->settings->get('roles.claim')]) as $claim) {
+            foreach ($this->values($identity->claim($claim)) as $role) {
+                if (in_array($role, $this->settings->get('blocked_roles', []), true)) {
+                    throw new CognitoException('blocked_role');
+                }
             }
         }
+    }
+
+    public function protectedRoles(): array
+    {
+        return array_values(array_unique(array_merge(['admin', 'super_admin', 'administrator'], $this->settings->get('roles.preserve', []))));
+    }
+
+    public function isProtected(string $role): bool
+    {
+        return in_array(mb_strtolower($role), array_map('mb_strtolower', $this->protectedRoles()), true);
     }
 
     public function adapter(): RoleAdapter
@@ -55,15 +67,14 @@ final class RoleRules
             $managed = array_merge($managed, (array) $roles);
         }
         $current = $adapter->roles($user);
-        $preserve = $this->settings->get('roles.preserve', []);
-        $desired = array_values(array_filter($current, fn ($role) => ! in_array($role, $managed, true) || in_array($role, $preserve, true)));
+        $desired = array_values(array_filter($current, fn ($role) => ! in_array($role, $managed, true) || $this->isProtected($role)));
         foreach ($this->values($identity->claim($this->settings->get('roles.claim'))) as $value) {
             foreach ((array) ($map[$value] ?? []) as $role) {
                 if (! is_string($role) || $role === '') {
                     throw new CognitoException('invalid_role_mapping');
                 }
                 // Privileged roles can be preserved, never granted from a remote claim.
-                if (! in_array($role, $preserve, true)) {
+                if (! $this->isProtected($role)) {
                     $desired[] = $role;
                 }
             }

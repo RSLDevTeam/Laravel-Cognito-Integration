@@ -1,13 +1,17 @@
 # Changelog
 
-## Unreleased — direct pending setup
+## 0.2.0-rc.9 — local setup and safer defaults
 
-- Replace the full prefilled role list with an add/remove mapping builder and a role dropdown with removable selections, preserving saved mappings and validation input.
-
-- Combine publishing the role seeder, preparing permission/model support, applying reviewed migrations and seeding roles into one website button. Stop on failure and preserve setup access for retry.
-
-- Remove the installer-code screen and open setup directly while a release is pending. Close public setup when settings and role mapping are saved.
-- Ask whether to sync users at the top of the form, keep all sync inactive until save, and require a valid mapping before enabling role sync.
+- Add administrator-managed Cognito connection settings and derive unset callback and sign-out URLs from `APP_URL`.
+- Allow explicitly opted-in local guest setup to prepare the Cognito and Spatie tables and save localhost sign-in URLs.
+- Give local roles and Cognito mappings compact action menus for mobile editing and removal.
+- Remove bundled role seeding. Prepare the Spatie tables and map Cognito role values to existing local roles.
+- Derive the identity migration foreign key from the host Eloquent user model. Support bigint, UUID and ULID keys on custom user tables.
+- Make first-sign-in account creation opt-in for the built-in resolver. Existing identity links continue to work.
+- Make global web-route protection opt-in. Apps that relied on the previous default must enable it explicitly or attach Cognito middleware to protected routes.
+- Require the host administrator gate for browser role setup by default. Allow guest setup only when explicitly enabled in the local environment. Use Artisan to prepare role support and run migrations. Package discovery and upgrades no longer create installer credentials.
+- Replace the prefilled role list with an add/remove mapping builder and preserve saved mappings and validation input.
+- Require a valid mapping before enabling role sync.
 
 ## 0.2.0-rc.8 — website installer and encrypted sync configuration
 

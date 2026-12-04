@@ -16,6 +16,7 @@
     legend, label { color: var(--ink); font-weight: 650; }
     legend { padding: 0 .35rem; }
     .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0; }
+    .sign-in-urls { grid-column: 1 / -1; }
     label { display: inline-block; margin-bottom: .25rem; }
     input:not([type=checkbox], [type=radio], [type=hidden]), select { width: 100%; font: inherit; padding: .6rem .7rem; color: var(--ink); background: white; border: 1px solid #a8b5cc; border-radius: 8px; }
     input[type=checkbox], input[type=radio] { accent-color: var(--accent); }
@@ -25,7 +26,10 @@
     :focus-visible { outline: 3px solid #526df1; outline-offset: 3px; }
     [role=alert], .notice { padding: .8rem 1rem; border-radius: 8px; background: #eaf0ff; }
     [role=alert] { background: #fff0ee; color: #8b2526; }
-    .mapping-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .75rem 0; background: #f7f9fd; }
+    .mapping-row { margin: .75rem 0; background: #f7f9fd; }
+    .mapping-summary { min-width: 0; overflow-wrap: anywhere; }
+    .mapping-summary span { display: block; color: var(--muted); }
+    .mapping-fields:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin-top: .75rem; }
     .mapping-row p { margin: 0; }
     .mapping-row button { justify-self: start; }
     .selected-roles { display: flex; flex-wrap: wrap; gap: .45rem; }
@@ -39,12 +43,29 @@
     .create-role-fields { display: flex; align-items: center; gap: .5rem; }
     .create-role-fields input { flex: 1; min-width: 0; }
     .create-role-fields button { flex: 0 0 auto; }
-    .created-role:not([hidden]) { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .75rem; padding: .6rem .75rem; background: white; border: 1px solid var(--line); border-radius: 8px; }
-    .created-role-name { color: #21644b; font-weight: 650; overflow-wrap: anywhere; }
-    .created-role button { flex: 0 0 auto; }
+    .add-mapping-fields { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; }
+    .add-mapping-fields input { display: block; }
+    .add-mapping-fields button { padding-block: .6rem; }
+    .local-roles { list-style: none; padding: 0; }
+    .local-roles:empty { display: none; }
+    .local-role { padding: .6rem; margin-top: .5rem; background: white; border-radius: 8px; }
+    .local-role-heading { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+    .local-role-heading span { min-width: 0; overflow-wrap: anywhere; }
+    .local-role-menu { position: relative; flex: 0 0 auto; }
+    .local-role-menu summary { display: grid; place-items: center; min-width: 44px; height: 44px; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+    .local-role-menu summary::-webkit-details-marker { display: none; }
+    .local-role-menu[open] summary { background: #eaf0ff; }
+    .local-role-menu-items { position: absolute; z-index: 2; inset-inline-end: 0; top: calc(100% + .25rem); display: grid; width: max-content; min-width: 10rem; padding: .25rem; background: white; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 .4rem 1rem #17203920; }
+    .local-role-menu-items button { min-height: 44px; padding: .5rem .75rem; text-align: start; color: var(--ink); background: white; }
+    .local-role-menu-items button:hover { background: #f3f6ff; }
+    .local-role-menu-items :is([data-role-action=delete], [data-remove-mapping]) { color: #8b2526; }
+    .local-role-edit { margin-top: .5rem; }
+    .local-role-edit label { display: block; }
+    .local-role-actions { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
     #create-role-status:empty { display: none; }
     .save-actions { margin-top: 1.25rem; }
-    @media (max-width: 650px) { .settings-grid, .mapping-row { grid-template-columns: 1fr; } }
+    @media (max-width: 650px) { .settings-grid, .mapping-fields:not([hidden]) { grid-template-columns: 1fr; } }
+    @media (max-width: 400px) { .add-mapping-fields { grid-template-columns: 1fr; } }
 </style></head>
 <body>
 <header class="masthead">
@@ -52,8 +73,6 @@
     <p>Set up user sync and connect Cognito role values to roles in {{ config('app.name') }}.</p>
 </header>
 <main>
-    @if (request()->attributes->get('cognito.pending_role_setup'))<p>Setup stays open until you save. Nothing syncs until your settings are saved.</p>
-    @elseif (request()->attributes->get('cognito.temporary_role_setup'))<p>This temporary setup session ends when you save the mapping, or 30 minutes after the link was generated.</p>@endif
     @if ($pending)<p>Review these settings for this installation or package update.</p>@endif
     @if (session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
     @if ($errors->any())<div role="alert">{{ $errors->first() }}</div>@endif
@@ -62,23 +81,36 @@
         <p><label><input type="radio" name="sync[enabled]" form="cognito-settings" value="1" @checked(old('sync.enabled', $sync['enabled']))> Yes, enable user sync</label></p>
         <p><label><input type="radio" name="sync[enabled]" form="cognito-settings" value="0" @checked(! old('sync.enabled', $sync['enabled']))> No, keep user sync disabled</label></p>
     </fieldset>
-    @unless ($databaseReady)
-    <section class="card">
-        <h2>Database setup</h2>
-        <p>Prepare role support for {{ config('app.name') }} and run the pending migrations listed below.</p>
-        <p>Review the pending application migrations below. The standard permission-tables migration will also be published and applied if needed. Use a current database backup.</p>
-        @if ($migrationPlan['files'] !== [])
-            <ul>@foreach ($migrationPlan['files'] as $name => $file)<li>{{ $name }}</li>@endforeach</ul>
+    <section class="card" aria-labelledby="database-setup">
+        <h2 id="database-setup">Database setup</h2>
+        @if ($databaseReady && empty($migrationPlan['files']))
+            <p><strong>Database setup done.</strong> The role and permission tables are ready. Create a role or select an existing role below.</p>
+            @if ($migrationPlan !== null)
+                <details>
+                    <summary>What database setup prepares</summary>
+                    <p>Setup adds Spatie role support to the user model and applies the Cognito and permission migrations needed to store identities and roles. It does not assign roles or send data to Cognito.</p>
+                </details>
+            @endif
+        @elseif ($migrationPlan !== null)
+            <p>Prepare the local database so this app can store roles and link them to Cognito role values.</p>
+            <ul>
+                <li>Add Spatie role support to the user model and publish missing permission files when needed.</li>
+                <li>Apply the listed Cognito and permission migrations. If no permission migration exists, setup can publish and apply the standard one.</li>
+                <li>Roles and permissions are managed separately. Setup does not assign roles to users or send data to Cognito.</li>
+            </ul>
+            @if ($migrationPlan['files'] !== [])
+                <p>Pending setup migrations:</p>
+                <ul>@foreach (array_keys($migrationPlan['files']) as $migration)<li><code>{{ $migration }}</code></li>@endforeach</ul>
+            @endif
+            <form method="post" action="{{ route(config('cognito.routes.name_prefix').'role-setup.initialize') }}">
+                @csrf
+                <input type="hidden" name="migration_plan" value="{{ $migrationPlan['fingerprint'] }}">
+                <button type="submit">Prepare database</button>
+            </form>
         @else
-            <p>All currently available migrations are applied. Missing permission tables will be prepared automatically.</p>
+            <p>From your application directory, run <code>php artisan cognito:setup --roles</code>. Review the published migrations and run <code>php artisan migrate</code> before enabling role mapping.</p>
         @endif
-        <form method="post" action="{{ route(config('cognito.routes.name_prefix').'role-setup.initialize') }}">
-            @csrf
-            <input type="hidden" name="migration_plan" value="{{ $migrationPlan['fingerprint'] }}">
-            <button type="submit">Prepare database</button>
-        </form>
     </section>
-    @endunless
     <section class="card">
         <h2>Sync settings and role mapping</h2>
         <form id="cognito-settings" method="post" action="{{ route(config('cognito.routes.name_prefix').'role-setup.save') }}">
@@ -105,6 +137,23 @@
                 <p><label for="aws-secret-key">Secret key</label><br><input id="aws-secret-key" name="aws_secret_key" type="password" autocomplete="new-password" maxlength="256"></p>
                 <p><label><input type="checkbox" name="sync[clear_credentials]" value="1"> Remove saved keys and use the server's AWS identity</label></p>
             </fieldset>
+            <fieldset class="sign-in-urls">
+                <legend>Cognito sign-in URLs</legend>
+                <p>Add these exact values to your Cognito app client's allowed callback and sign-out URLs.</p>
+                <p><label for="setup-callback-url">Callback URL</label><br>
+                    <input id="setup-callback-url" type="url" value="{{ $callbackUrl }}" placeholder="Not configured" @if ($canEditLocalUrls) name="local_urls[callback_uri]" maxlength="2048" @else readonly @endif>
+                </p>
+                <p><label for="setup-logout-url">Sign-out URL</label><br>
+                    <input id="setup-logout-url" type="url" value="{{ $logoutUrl }}" placeholder="Not configured" @if ($canEditLocalUrls) name="local_urls[logout_uri]" maxlength="2048" @else readonly @endif>
+                </p>
+                @if ($canEditLocalUrls)
+                    <p>Use <code>localhost</code> or <code>127.0.0.1</code> with this app's callback and sign-out paths. Leave a field blank to use the app's configured URL.</p>
+                @elseif ($canEditConnection)
+                    <p><a href="{{ route(config('cognito.routes.name_prefix').'settings') }}#callback_uri">Edit URLs in Cognito settings</a>.</p>
+                @else
+                    <p>Set these in your app's <code>COGNITO_CALLBACK_URI</code> and <code>COGNITO_LOGOUT_URI</code> settings.</p>
+                @endif
+            </fieldset>
             <fieldset>
                 <legend>Sync triggers</legend>
                 <input type="hidden" name="sync[registration]" value="0">
@@ -120,13 +169,12 @@
                 <p>The custom attribute must already exist in your user pool. Role sync uses the mapping below.</p>
             </fieldset>
             </div>
-            @unless ($databaseReady)<p class="note">Complete database setup before enabling sync.</p>@endunless
             <fieldset>
                 <legend>Cognito role mapping</legend>
-                <p>Enter an exact Cognito role value and select the roles it should grant in {{ config('app.name') }}.</p>
+                <p>Enter the exact Cognito role value, then choose which existing local roles it should grant.</p>
                 @if ($rolesReady)
                     <details class="create-role" id="create-local-role" data-url="{{ route(config('cognito.routes.name_prefix').'role-setup.roles') }}">
-                        <summary>Create a role in {{ config('app.name') }}</summary>
+                        <summary>Manage roles in {{ config('app.name') }}</summary>
                         <div>
                             <label for="new-role-name">Role name in {{ config('app.name') }}</label>
                             <div class="create-role-fields">
@@ -135,10 +183,29 @@
                             </div>
                         </div>
                         <p id="create-role-status" role="status"></p>
-                        <div class="created-role" id="created-role" hidden>
-                            <span class="created-role-name" role="status"><span aria-hidden="true">✓</span> <span id="created-role-name"></span></span>
-                            <button class="quiet" type="button" id="map-created-role">Map role</button>
-                        </div>
+                        <ul class="local-roles" id="local-role-list"></ul>
+                        <template id="local-role-template">
+                            <li class="local-role">
+                                <div class="local-role-heading">
+                                    <span data-role-label></span>
+                                    <details class="local-role-menu">
+                                        <summary data-role-menu-toggle><span aria-hidden="true">⋯</span></summary>
+                                        <div class="local-role-menu-items">
+                                            <button type="button" data-role-action="map">Map role</button>
+                                            <button type="button" data-role-action="edit">Edit name</button>
+                                            <button type="button" data-role-action="delete">Delete role</button>
+                                        </div>
+                                    </details>
+                                </div>
+                                <div class="local-role-edit" data-role-edit hidden>
+                                    <label>Local role name <input maxlength="128" data-local-name></label>
+                                    <div class="local-role-actions">
+                                        <button class="quiet" type="button" data-role-action="rename">Save name</button>
+                                        <button class="quiet" type="button" data-role-action="cancel">Cancel</button>
+                                    </div>
+                                </div>
+                            </li>
+                        </template>
                     </details>
                 @else
                     <p>Prepare the database to create and select roles in {{ config('app.name') }}.</p>
@@ -150,7 +217,13 @@
                         @include('cognito::role-mapping-row', ['index' => $index, 'number' => $index + 1, 'source' => $row['source'], 'targets' => $row['targets'] ?? []])
                     @endforeach
                 </div>
-                <button class="quiet" type="button" id="add-role-mapping" @disabled($roles === [])>Add role mapping</button>
+                <div class="add-mapping-fields">
+                    <div>
+                        <label for="new-cognito-role">Cognito role</label>
+                        <input id="new-cognito-role" type="text" placeholder="e.g. course_editor" maxlength="128">
+                    </div>
+                    <button class="quiet" type="button" id="add-role-mapping" @disabled($roles === [])>Add role mapping</button>
+                </div>
                 <p id="no-local-roles" @if ($roles !== []) hidden @endif>Create a role in {{ config('app.name') }} to add your first mapping.</p>
                 <noscript><p>Enable JavaScript to add or remove role mappings.</p></noscript>
             </fieldset>
@@ -167,16 +240,23 @@
     const empty = document.getElementById('empty-role-mappings');
     const template = document.getElementById('role-mapping-template');
     const add = document.getElementById('add-role-mapping');
+    const cognitoRole = document.getElementById('new-cognito-role');
     const localOptions = template.content.querySelector('[data-role-select]');
     const noLocalRoles = document.getElementById('no-local-roles');
     const createRole = document.getElementById('create-local-role');
-    const mapCreatedRole = document.getElementById('map-created-role');
     let nextIndex = rows.children.length;
+    const showMappingSummary = row => {
+        const source = row.querySelector('[data-mapping-fields] input').value.trim();
+        const targets = [...row.querySelectorAll('.selected-role input')].map(input => input.value);
+        row.querySelector('[data-mapping-label]').textContent = source || 'New mapping';
+        row.querySelector('[data-mapping-targets]').textContent = targets.join(', ') || 'No local roles selected';
+        row.querySelector('[data-mapping-menu]').setAttribute('aria-label', source ? 'Actions for mapping ' + source : 'Actions for new mapping');
+    };
     const update = () => {
+        [...rows.children].forEach(showMappingSummary);
         empty.hidden = rows.children.length !== 0;
         noLocalRoles.hidden = localOptions.options.length > 1;
         add.disabled = !noLocalRoles.hidden || rows.children.length >= 100;
-        if (mapCreatedRole) mapCreatedRole.disabled = add.disabled;
     };
     const addRole = (picker, value) => {
         const select = picker.querySelector('[data-role-select]');
@@ -203,7 +283,7 @@
         select.value = '';
         select.required = false;
     };
-    const addMapping = (selectedRole = '') => {
+    const addMapping = (selectedRole = '', source = '') => {
         if (add.disabled) return;
         const fragment = template.content.cloneNode(true);
         const replace = value => value.replaceAll('__INDEX__', String(nextIndex)).replaceAll('__NUMBER__', String(nextIndex + 1));
@@ -213,23 +293,63 @@
             }
         });
         fragment.querySelector('legend').textContent = replace(fragment.querySelector('legend').textContent);
+        const sourceField = fragment.querySelector('input');
+        sourceField.value = source;
         const picker = fragment.querySelector('[data-role-picker]');
         picker.querySelector('[data-role-select]').required = true;
         addRole(picker, selectedRole);
+        fragment.querySelector('[data-mapping-fields]').hidden = false;
         rows.append(fragment);
         nextIndex++;
         update();
-        rows.lastElementChild.querySelector('input').focus();
+        (source ? picker.querySelector('[data-role-select]') : sourceField).focus();
     };
-    add.addEventListener('click', () => addMapping());
+    const addCognitoRole = () => {
+        if (add.disabled) return;
+        const source = cognitoRole.value.trim();
+        cognitoRole.setCustomValidity(source ? '' : 'Enter a Cognito role value.');
+        if (!cognitoRole.reportValidity()) return;
+        addMapping('', source);
+        cognitoRole.value = '';
+    };
+    add.addEventListener('click', addCognitoRole);
+    cognitoRole.addEventListener('input', () => cognitoRole.setCustomValidity(''));
+    cognitoRole.addEventListener('keydown', event => {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            addCognitoRole();
+        }
+    });
     rows.querySelectorAll('[data-role-picker]').forEach(picker => {
         picker.querySelector('[data-role-select]').required = !picker.querySelector('.selected-role');
     });
     rows.addEventListener('change', event => {
         const select = event.target.closest('[data-role-select]');
         if (select) addRole(select.closest('[data-role-picker]'), select.value);
+        showMappingSummary(event.target.closest('[data-mapping-row]'));
     });
+    rows.addEventListener('invalid', event => {
+        const fields = event.target.closest('[data-mapping-fields]');
+        if (fields) fields.hidden = false;
+    }, true);
     rows.addEventListener('click', event => {
+        const row = event.target.closest('[data-mapping-row]');
+        if (!row) return;
+        const fields = row.querySelector('[data-mapping-fields]');
+        const toggle = row.querySelector('[data-mapping-menu]');
+        if (event.target.closest('[data-edit-mapping]')) {
+            toggle.parentElement.open = false;
+            fields.hidden = false;
+            fields.querySelector('input').focus();
+            return;
+        }
+        if (event.target.closest('[data-done-mapping]')) {
+            if (![...fields.querySelectorAll('input, select')].every(field => field.reportValidity())) return;
+            showMappingSummary(row);
+            fields.hidden = true;
+            toggle.focus();
+            return;
+        }
         const removeRole = event.target.closest('[data-remove-role]');
         if (removeRole) {
             const tag = removeRole.closest('.selected-role');
@@ -240,57 +360,172 @@
             if (option) option.disabled = false;
             tag.remove();
             select.required = !picker.querySelector('.selected-role');
+            showMappingSummary(row);
             select.focus();
             return;
         }
         const remove = event.target.closest('[data-remove-mapping]');
         if (!remove) return;
-        remove.closest('[data-mapping-row]').remove();
+        row.remove();
         update();
+        cognitoRole.focus();
+    });
+    document.addEventListener('click', event => {
+        for (const menu of document.querySelectorAll('.local-role-menu[open]')) {
+            if (!menu.contains(event.target)) menu.open = false;
+        }
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape') return;
+        const menu = event.target.closest('.local-role-menu[open]');
+        if (menu) {
+            menu.open = false;
+            menu.querySelector('summary').focus();
+        }
     });
     if (createRole) {
         const input = document.getElementById('new-role-name');
         const button = document.getElementById('create-role-button');
         const status = document.getElementById('create-role-status');
-        const created = document.getElementById('created-role');
-        const createdName = document.getElementById('created-role-name');
-        mapCreatedRole.addEventListener('click', () => addMapping(createdName.textContent));
+        const list = document.getElementById('local-role-list');
+        const roleTemplate = document.getElementById('local-role-template');
+        const options = () => [localOptions, ...rows.querySelectorAll('[data-role-select]')];
+        const setRoleName = (row, name) => {
+            row.dataset.localRole = name;
+            row.querySelector('[data-role-label]').textContent = name;
+            row.querySelector('[data-local-name]').value = name;
+            row.querySelector('[data-role-menu-toggle]').setAttribute('aria-label', 'Actions for ' + name);
+        };
+        const showRole = (name) => {
+            const row = roleTemplate.content.firstElementChild.cloneNode(true);
+            setRoleName(row, name);
+            list.append(row);
+        };
+        [...localOptions.options].filter(option => option.value).forEach(option => showRole(option.value));
+        const requestRole = async (method, payload) => {
+            const form = document.getElementById('cognito-settings');
+            const response = await fetch(createRole.dataset.url, {
+                method,
+                headers: {
+                    'Accept': 'application/json',
+                    'Content-Type': 'application/json',
+                    'X-CSRF-TOKEN': form.elements._token.value,
+                },
+                body: JSON.stringify(payload),
+            });
+            const result = await response.json();
+            if (!response.ok) {
+                throw new Error(result.errors?.name?.[0] ?? result.errors?.role?.[0] ?? 'Could not change the role. Refresh setup and try again.');
+            }
+            return result.name;
+        };
         const submitRole = async () => {
             const name = input.value.trim();
             if (!name || button.disabled) return;
             button.disabled = true;
             status.textContent = '';
             try {
-                const form = document.getElementById('cognito-settings');
-                const response = await fetch(createRole.dataset.url, {
-                    method: 'POST',
-                    headers: {
-                        'Accept': 'application/json',
-                        'Content-Type': 'application/json',
-                        'X-CSRF-TOKEN': form.elements._token.value,
-                    },
-                    body: JSON.stringify({ name }),
-                });
-                const result = await response.json();
-                if (!response.ok) {
-                    status.textContent = result.errors?.name?.[0] ?? 'Could not create the role. Refresh setup and try again.';
-                    return;
-                }
-                for (const select of [localOptions, ...rows.querySelectorAll('[data-role-select]')]) {
-                    if (![...select.options].some(option => option.value === result.name)) {
-                        select.add(new Option(result.name, result.name));
-                    }
+                const saved = await requestRole('POST', { name });
+                if (![...localOptions.options].some(option => option.value === saved)) {
+                    options().forEach(select => select.add(new Option(saved, saved)));
+                    showRole(saved);
                 }
                 input.value = '';
-                created.hidden = false;
-                createdName.textContent = result.name;
+                status.textContent = 'Role available: ' + saved;
                 update();
-            } catch {
-                status.textContent = 'Could not create the role. Refresh setup and try again.';
+                input.focus();
+            } catch (error) {
+                status.textContent = error.message;
             } finally {
                 button.disabled = false;
             }
         };
+        list.addEventListener('keydown', event => {
+            if (event.key === 'Enter' && event.target.matches('[data-local-name]')) {
+                event.preventDefault();
+                event.target.closest('[data-local-role]').querySelector('[data-role-action="rename"]').click();
+            }
+        });
+        list.addEventListener('click', async event => {
+            const control = event.target.closest('[data-role-action]');
+            if (!control) return;
+            const row = control.closest('[data-local-role]');
+            const role = row.dataset.localRole;
+            const action = control.dataset.roleAction;
+            const menu = row.querySelector('.local-role-menu');
+            const toggle = menu.querySelector('summary');
+            const editor = row.querySelector('[data-role-edit]');
+            const nameField = row.querySelector('[data-local-name]');
+            menu.open = false;
+            if (action === 'edit') {
+                editor.hidden = false;
+                nameField.focus();
+                return;
+            }
+            if (action === 'cancel') {
+                setRoleName(row, role);
+                editor.hidden = true;
+                toggle.focus();
+                return;
+            }
+            if (action === 'map') {
+                if (add.disabled) {
+                    toggle.focus();
+                    return;
+                }
+                const source = cognitoRole.value.trim();
+                addMapping(role, source);
+                cognitoRole.value = '';
+                return;
+            }
+            const name = nameField.value.trim();
+            if (action === 'rename' && (!name || name === role)) return;
+            if (action === 'delete' && !window.confirm('Delete the local role "' + role + '"?')) {
+                toggle.focus();
+                return;
+            }
+            const deleting = action === 'delete';
+            const controls = row.querySelectorAll('button, input');
+            controls.forEach(element => element.disabled = true);
+            status.textContent = '';
+            try {
+                const saved = await requestRole(deleting ? 'DELETE' : 'PATCH', deleting ? { role } : { role, name });
+                options().forEach(select => {
+                    const option = [...select.options].find(item => item.value === role);
+                    if (!option) return;
+                    if (deleting) option.remove();
+                    else option.value = option.textContent = saved;
+                });
+                for (const tag of rows.querySelectorAll('.selected-role')) {
+                    const value = tag.querySelector('input');
+                    if (value.value !== role) continue;
+                    if (deleting) {
+                        const picker = tag.closest('[data-role-picker]');
+                        tag.remove();
+                        picker.querySelector('[data-role-select]').required = !picker.querySelector('.selected-role');
+                    } else {
+                        value.value = saved;
+                        tag.querySelector('span').textContent = saved;
+                        tag.querySelector('button').setAttribute('aria-label', 'Remove ' + saved);
+                    }
+                }
+                if (deleting) {
+                    row.remove();
+                    input.focus();
+                } else {
+                    setRoleName(row, saved);
+                    editor.hidden = true;
+                    toggle.focus();
+                }
+                status.textContent = deleting ? 'Role deleted: ' + role : 'Role renamed: ' + saved;
+                update();
+            } catch (error) {
+                status.textContent = error.message;
+                if (deleting) toggle.focus();
+            } finally {
+                controls.forEach(element => element.disabled = false);
+            }
+        });
         button.addEventListener('click', submitRole);
         input.addEventListener('keydown', event => {
             if (event.key === 'Enter') {

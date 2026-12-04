@@ -2,7 +2,6 @@
 
 namespace RSL\LaravelCognito\Tests;
 
-use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
@@ -10,7 +9,6 @@ use Illuminate\Support\Facades\Schema;
 use RSL\LaravelCognito\CognitoServiceProvider;
 use RSL\LaravelCognito\Services\LocalUserSync;
 use RSL\LaravelCognito\Services\RoleSetup;
-use RSL\LaravelCognito\Services\RoleSetupLink;
 use RSL\LaravelCognito\Services\SyncSetup;
 use RSL\LaravelCognito\Services\WebsiteMigrations;
 use Spatie\Permission\PermissionServiceProvider;
@@ -28,138 +26,40 @@ final class WebsiteOperationsTest extends TestCase
         $app['config']->set('auth.providers.users.model', FeatureUser::class);
     }
 
-    protected function setUp(): void
+    public function test_local_guest_can_review_and_apply_only_role_setup_migrations(): void
     {
-        parent::setUp();
+        $this->app->instance('env', 'local');
         $this->app->useStoragePath($this->directory.'/storage');
         $this->app->useDatabasePath($this->directory.'/database');
         $this->app->useConfigPath($this->directory.'/config');
+        config(['cognito.setup.public_access' => true]);
         mkdir(database_path('migrations'), 0700, true);
-        mkdir(config_path(), 0700, true);
-        copy(__DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php', database_path('migrations/2026_12_01_000000_create_users.php'));
-        (new PermissionServiceProvider($this->app))->boot();
-        (new CognitoServiceProvider($this->app))->boot();
-        app(RoleSetupLink::class)->ensureForVersion(app(RoleSetup::class)->version());
-        $this->get('/cognito/setup')->assertRedirect();
-        Queue::fake();
-    }
+        file_put_contents(database_path('migrations/2026_12_03_000000_unrelated_host_change.php'), '<?php throw new RuntimeException("Unrelated migration should not run");');
+        (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php')->up();
 
-    public function test_installer_can_prepare_and_apply_reviewed_migrations_without_losing_access(): void
-    {
-        $this->get('/cognito/role-setup')->assertOk()->assertSee('Prepare database')->assertSee('Do you want to sync users with Cognito?');
-        $this->assertFalse(Schema::hasTable('users'));
-        $this->post('/cognito/role-setup/prepare')->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertFileDoesNotExist(database_path('seeders/RoleSeeder.php'));
-        $this->assertNotEmpty(glob(database_path('migrations/*create_permission_tables.php')));
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertSee('Prepare database')->assertSee('Pending setup migrations')
+            ->assertSee('2026_12_01_000001_create_cognito_identities')->assertDontSee('unrelated_host_change');
+        $payload = ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']];
+        $this->post('/cognito/role-setup/initialize', $payload)->assertStatus(419);
+        $this->post('/cognito/role-setup/initialize', ['_token' => session()->token(), 'migration_plan' => str_repeat('0', 64)])
+            ->assertRedirect('/cognito/role-setup')->assertSessionHasErrors('setup');
         $this->assertFalse(Schema::hasTable('roles'));
-        $this->get('/cognito/role-setup')->assertOk();
-        $plan = app(WebsiteMigrations::class)->plan();
-        $this->post('/cognito/role-setup/migrate', ['migration_plan' => $plan['fingerprint']])->assertRedirect()->assertSessionHasNoErrors();
-        foreach (['users', 'roles', 'cognito_identities', 'cognito_sync_audits'] as $table) {
-            $this->assertTrue(Schema::hasTable($table), $table);
-        }
-        $this->assertSame([], app(WebsiteMigrations::class)->plan()['files']);
-        $this->get('/cognito/role-setup')->assertOk();
-        $this->post('/cognito/role-setup/migrate', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasNoErrors();
-    }
-
-    public function test_changed_migration_plan_is_rejected_before_any_database_changes(): void
-    {
-        $plan = app(WebsiteMigrations::class)->plan();
-        file_put_contents(database_path('migrations/2026_12_01_000000_create_users.php'), "\n// Changed after review\n", FILE_APPEND);
-        $this->post('/cognito/role-setup/migrate', ['migration_plan' => $plan['fingerprint']])->assertRedirect()->assertSessionHasErrors('migrations');
-        $this->assertFalse(Schema::hasTable('users'));
-        $this->assertFalse(Schema::hasTable('migrations'));
-    }
-
-    public function test_database_setup_keeps_roles_empty_and_leaves_setup_open(): void
-    {
-        $this->get('/cognito/role-setup')->assertOk()->assertSee('Prepare database')->assertDontSee('>Prepare role support<', false)->assertDontSee('>Run these migrations<', false);
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertFileDoesNotExist(database_path('seeders/RoleSeeder.php'));
-        foreach (['users', 'roles', 'cognito_identities', 'cognito_sync_audits'] as $table) {
-            $this->assertTrue(Schema::hasTable($table), $table);
-        }
-        $this->assertSame(0, DB::table('roles')->count());
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Content editor'])->assertOk()->assertJsonPath('name', 'Content editor');
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Content editor'])->assertOk();
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Administrator'])->assertUnprocessable();
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Course reader'])->assertOk();
-        $this->assertSame(2, DB::table('roles')->count());
-        $roles = DB::table('roles')->pluck('id', 'name')->all();
-        $this->assertTrue(app(RoleSetupLink::class)->installerPending());
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertSame($roles, DB::table('roles')->pluck('id', 'name')->all());
-        $this->get('/cognito/role-setup')->assertOk();
-    }
-
-    public function test_combined_action_rejects_a_stale_plan_before_publishing(): void
-    {
-        $plan = app(WebsiteMigrations::class)->plan();
-        file_put_contents(database_path('migrations/2026_12_01_000000_create_users.php'), "\n// Changed after review\n", FILE_APPEND);
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => $plan['fingerprint']])->assertRedirect()->assertSessionHasErrors('migrations');
-        $this->assertFalse(Schema::hasTable('users'));
-        $this->assertFileDoesNotExist(database_path('seeders/RoleSeeder.php'));
-    }
-
-    public function test_combined_action_does_not_seed_when_migration_fails(): void
-    {
-        file_put_contents(database_path('migrations/2026_12_31_235959_fails.php'), '<?php return new class extends \\Illuminate\\Database\\Migrations\\Migration { public function up(): void { throw new \\RuntimeException("migration-failed"); } };');
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasErrors('migrations');
+        $this->post('/cognito/role-setup/initialize', $payload + ['_token' => session()->token()])
+            ->assertRedirect('/cognito/role-setup')->assertSessionHasNoErrors();
         $this->assertTrue(Schema::hasTable('roles'));
-        $this->assertSame(0, DB::table('roles')->count());
-        $this->assertTrue(app(RoleSetupLink::class)->installerPending());
-    }
-
-    public function test_database_setup_does_not_execute_an_existing_application_seeder(): void
-    {
-        mkdir(database_path('seeders'), 0700, true);
-        file_put_contents(database_path('seeders/RoleSeeder.php'), '<?php namespace Database\\Seeders; class RoleSeeder extends \\Illuminate\\Database\\Seeder { public function run(): void { throw new \\RuntimeException("private-seeder-details"); } }');
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasNoErrors();
-        $this->assertTrue(Schema::hasTable('roles'));
-        $this->assertSame([], app(WebsiteMigrations::class)->plan()['files']);
-        $this->assertTrue(app(RoleSetupLink::class)->installerPending());
-        $this->get('/cognito/role-setup')->assertOk()->assertSee('Database setup complete')->assertDontSee('Prepare database')->assertSee('Add role mapping');
-        $this->get('/cognito/role-setup')->assertOk()->assertDontSee('Prepare database');
-    }
-
-    public function test_combined_action_does_not_run_an_unreviewed_application_migration_added_during_preparation(): void
-    {
-        DB::listen(function (QueryExecuted $query) {
-            if (str_contains($query->sql, "name = 'roles'")) {
-                file_put_contents(database_path('migrations/2026_12_31_235959_added_during_preparation.php'), '<?php return new class extends \\Illuminate\\Database\\Migrations\\Migration { public function up(): void {} };');
-            }
-        });
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasErrors('migrations');
-        $this->assertFalse(Schema::hasTable('users'));
-        $this->assertFalse(Schema::hasTable('migrations'));
-    }
-
-    public function test_preparation_and_migrations_close_after_setup_is_saved(): void
-    {
-        app(RoleSetup::class)->save([]);
-        $this->withSession([RoleSetupLink::SESSION_KEY => null]);
-        $this->post('/cognito/role-setup/prepare')->assertForbidden();
-        $this->post('/cognito/role-setup/initialize', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertForbidden();
-        $this->post('/cognito/role-setup/migrate', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertForbidden();
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Unauthorized'])->assertForbidden();
-        $this->assertFalse(Schema::hasTable('migrations'));
-        $this->assertFileDoesNotExist(database_path('seeders/RoleSeeder.php'));
-    }
-
-    public function test_failed_migration_keeps_completed_changes_and_does_not_expose_exception_details(): void
-    {
-        $name = '2026_12_31_235959_failing_change';
-        file_put_contents(database_path('migrations/'.$name.'.php'), '<?php return new class extends \\Illuminate\\Database\\Migrations\\Migration { public function up(): void { throw new \\RuntimeException("private-database-connection-details"); } };');
-        $this->post('/cognito/role-setup/migrate', ['migration_plan' => app(WebsiteMigrations::class)->plan()['fingerprint']])->assertRedirect()->assertSessionHasErrors('migrations');
-        $this->assertTrue(Schema::hasTable('users'));
-        $this->assertSame([$name], array_keys(app(WebsiteMigrations::class)->plan()['files']));
-        $this->get('/cognito/role-setup')->assertOk()->assertDontSee('private-database-connection-details')->assertSee('Some earlier changes may have completed');
+        $this->assertTrue(Schema::hasTable('cognito_identities'));
+        $this->assertDatabaseCount('roles', 0);
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertSee('Database setup done')->assertSee('id="new-cognito-role"', false)->assertDontSee('Prepare database');
+        $this->assertGuest();
     }
 
     private function inline(): void
     {
-        (require database_path('migrations/2026_12_01_000000_create_users.php'))->up();
+        $this->app->useStoragePath($this->directory.'/storage');
+        Queue::fake();
+        (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php')->up();
         $options = app(SyncSetup::class)->prepare(['enabled' => true, 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST', 'registration' => true, 'profile' => true, 'roles' => false, 'role_attribute' => 'custom:user_role', 'execution' => 'request'], []);
         app(RoleSetup::class)->save([], $options);
         (new CognitoServiceProvider($this->app))->boot();

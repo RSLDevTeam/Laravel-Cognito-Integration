@@ -3,14 +3,29 @@
 namespace RSL\LaravelCognito\Services;
 
 use Illuminate\Contracts\Config\Repository;
+use Illuminate\Support\Facades\Route;
 use RSL\LaravelCognito\Exceptions\CognitoException;
 
 final class Settings
 {
-    public function __construct(private Repository $config) {}
+    public function __construct(private Repository $config, private bool $useSaved = true) {}
 
     public function get(string $key, mixed $default = null): mixed
     {
+        if ($this->useSaved) {
+            if (in_array($key, ['callback_uri', 'logout_uri'], true) && RoleSetup::allowsGuestSetup()) {
+                $url = app(RoleSetup::class)->saved()['local_urls'][$key] ?? null;
+                if (is_string($url)) {
+                    return $url;
+                }
+            }
+            $saved = app(WebsiteSettings::class)->saved();
+            if (array_key_exists($key, $saved)) {
+                return $saved[$key];
+            }
+        } else {
+            return $this->config->get('cognito.'.$key, $default);
+        }
         if (in_array($key, ['region', 'pool_id', 'sync.registration', 'sync.profile', 'sync.roles', 'sync.role_attribute', 'sync.execution', 'admin.enabled', 'admin.features.create', 'admin.features.update', 'admin.create_attributes', 'admin.update_attributes'], true)) {
             $overrides = app(SyncSetup::class)->overrides();
             if (array_key_exists($key, $overrides)) {
@@ -28,7 +43,25 @@ final class Settings
             }
         }
 
-        return $this->config->get('cognito.'.$key, $default);
+        $configured = $this->config->get('cognito.'.$key, $default);
+        if ($configured !== null && $configured !== '') {
+            return $configured;
+        }
+
+        $route = match ($key) {
+            'callback_uri' => 'callback',
+            'logout_uri' => 'signed-out',
+            default => null,
+        };
+        $appUrl = $this->config->get('app.url');
+        if ($route !== null && is_string($appUrl) && $appUrl !== '') {
+            $name = $this->config->get('cognito.routes.name_prefix', 'cognito.').$route;
+            if (Route::has($name)) {
+                return rtrim($appUrl, '/').route($name, [], false);
+            }
+        }
+
+        return $configured;
     }
 
     public function integer(string $key, int $min, int $max): int
@@ -78,7 +111,7 @@ final class Settings
     {
         $uri = $this->get($key);
         $parts = is_string($uri) ? parse_url($uri) : false;
-        if (! $parts || isset($parts['user'], $parts['pass']) || isset($parts['user']) || isset($parts['fragment']) || isset($parts['query'])
+        if (! $parts || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment']) || isset($parts['query'])
             || ! isset($parts['host']) || preg_match('/[\x00-\x20\\\\]/', $uri)
             || ! (($parts['scheme'] ?? '') === 'https' || ($this->get('allow_local_http') === true && ($parts['scheme'] ?? '') === 'http' && in_array($parts['host'], ['localhost', '127.0.0.1'], true)))) {
             throw new CognitoException('invalid_configuration');

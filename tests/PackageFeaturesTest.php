@@ -46,6 +46,7 @@ final class PackageFeaturesTest extends TestCase
         $app['config']->set([
             'auth.providers.users.model' => FeatureUser::class,
             'cognito.provisioning.model' => FeatureUser::class,
+            'cognito.provisioning.create_users' => true,
             'cognito.provisioning.columns.disabled' => 'disabled',
             'cognito.user_resolver' => EloquentUserResolver::class,
             'cognito.password.enabled' => true,
@@ -67,6 +68,16 @@ final class PackageFeaturesTest extends TestCase
         }
         Route::middleware(['web', 'cognito'])->get('/private', fn () => 'private')->name('private');
         Route::middleware(['web', 'cognito'])->get('/public', fn () => 'public')->name('public.home');
+    }
+
+    public function test_recent_cognito_authentication_from_another_pool_cannot_authorize_password_changes(): void
+    {
+        $user = $this->user();
+        $this->actingAs($user);
+        $proof = ['user' => (string) $user->id, 'guard' => 'web', 'issuer' => 'https://another-pool.example'];
+        $this->withSession(['cognito.authenticated' => $proof, 'cognito.recent_at' => time()])->getJson('/cognito/password')->assertForbidden();
+        $proof['issuer'] = app(Settings::class)->issuer();
+        $this->withSession(['cognito.authenticated' => $proof, 'cognito.recent_at' => time()])->getJson('/cognito/password')->assertOk();
     }
 
     private function identity(array $claims = []): VerifiedIdentity

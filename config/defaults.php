@@ -28,6 +28,7 @@ return [
         'prefix' => env('COGNITO_ROUTE_PREFIX', 'cognito'),
         'name_prefix' => env('COGNITO_ROUTE_NAME_PREFIX', 'cognito.'),
     ],
+    'setup' => ['public_access' => (bool) env('COGNITO_ALLOW_PUBLIC_SETUP', false)], // Only honored in Laravel's local environment.
     'fallback' => env('COGNITO_FALLBACK', '/'), // Relative local path only.
     'attempt_limit' => 5,
     'attempt_lifetime' => (int) env('COGNITO_ATTEMPT_LIFETIME', 300),
@@ -41,12 +42,14 @@ return [
     // Optional overrides: defaults are EloquentUserResolver and EloquentAccessPolicy.
     'user_resolver' => null,
     'first_login_redirect' => env('COGNITO_FIRST_LOGIN_REDIRECT'),
-    'protect_web_routes' => (bool) env('COGNITO_PROTECT_WEB_ROUTES', true), // Automatic web-group protection; false restores manual opt-in.
+    'protect_web_routes' => (bool) env('COGNITO_PROTECT_WEB_ROUTES', false), // Opt in to protecting the entire web group.
     'public_paths' => EnvironmentOptions::strings(env('COGNITO_PUBLIC_PATHS', '')), // URL paths/patterns, e.g. '/', 'about', 'legal/*'.
     'public_routes' => EnvironmentOptions::strings(env('COGNITO_PUBLIC_ROUTES', '')), // Route-name patterns, e.g. health or public.*
     'blocked_roles' => array_values(array_filter(array_map('trim', explode(',', env('COGNITO_BLOCKED_ROLES', ''))), fn ($v) => $v !== '')),
     'provisioning' => [
+        'create_users' => (bool) env('COGNITO_AUTO_CREATE_USERS', false),
         'model' => null, // Infer from the configured guard's Eloquent user provider.
+        'user_key_type' => null, // Infer from the model, or set bigint, uuid or ulid.
         'load_migrations' => true, // Register with normal artisan migrate; never execute on boot.
         'identity_table' => 'cognito_identities',
         'claims' => ['email' => 'email', 'username' => 'cognito:username', 'name' => 'name'],

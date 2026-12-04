@@ -2,13 +2,9 @@
 
 namespace RSL\LaravelCognito\Tests;
 
-use Illuminate\Console\Events\CommandFinished;
-use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use RSL\LaravelCognito\Services\RoleSetup;
-use RSL\LaravelCognito\Services\RoleSetupLink;
-use Symfony\Component\Console\Input\ArrayInput;
-use Symfony\Component\Console\Output\BufferedOutput;
+use RSL\LaravelCognito\Services\Settings;
 
 final class InstallerSetupTest extends TestCase
 {
@@ -16,89 +12,118 @@ final class InstallerSetupTest extends TestCase
     {
         parent::setUp();
         $this->app->useStoragePath($this->directory.'/storage');
-        Route::middleware('web')->get('/installer-home', fn () => response('<html><body>Protected content</body></html>'));
-        Route::middleware('web')->get('/installer-public', fn () => response('<html><body>Public content</body></html>'))->name('installer.public');
-        config(['cognito.public_routes' => ['installer.public']]);
-        Queue::fake();
+        Route::middleware('web')->get('/installer-home', fn () => response('<html><body>Protected content</body></html>'))->middleware('cognito');
     }
 
-    private function install(): void
+    public function test_discovery_and_first_time_artisan_setup_do_not_grant_guest_access(): void
     {
-        app(RoleSetupLink::class)->ensureForVersion(app(RoleSetup::class)->version());
+        $this->artisan('package:discover')->assertSuccessful();
+        $this->artisan('cognito:setup')->assertSuccessful();
+
+        $this->get('/installer-home')->assertRedirect('/cognito/login');
+        $this->assertGuestCannotSetUpRoles();
+        $this->assertDirectoryDoesNotExist(storage_path('app/cognito'));
     }
 
-    private function sync(bool $roles): array
+    public function test_upgrade_ignores_legacy_installer_state_and_preserves_saved_mapping(): void
     {
-        return ['enabled' => true, 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST', 'registration' => true, 'profile' => true, 'roles' => $roles, 'role_attribute' => 'custom:user_role', 'execution' => 'request'];
+        $setup = app(RoleSetup::class);
+        $setup->save(['student' => ['learner']]);
+        $previous = $setup->saved();
+        $previous['version'] = 'previous-release';
+        $mapping = json_encode($previous, JSON_THROW_ON_ERROR);
+        file_put_contents($setup->path(), $mapping);
+        config(['cognito.setup.public_access' => true]);
+
+        $token = str_repeat('a', 64);
+        $grant = str_repeat('b', 64);
+        $dir = dirname($setup->path());
+        $mappingHash = hash('sha256', $mapping);
+        file_put_contents($dir.'/setup-installation.json', json_encode([
+            'version' => 'previous-release', 'pending' => true, 'mapping_hash' => $mappingHash,
+        ], JSON_THROW_ON_ERROR));
+        file_put_contents($dir.'/setup-link.json', json_encode([
+            'token_hash' => hash('sha256', $token), 'grant_hash' => hash('sha256', $grant),
+            'expires_at' => now()->addMinutes(30)->getTimestamp(), 'mapping_hash' => $mappingHash,
+        ], JSON_THROW_ON_ERROR));
+
+        $this->artisan('package:discover')->assertSuccessful();
+        $this->assertTrue($setup->pending());
+        $this->get('/cognito/role-setup?setup_token='.$token)->assertForbidden();
+        $this->withSession(['cognito.role_setup_grant' => $grant]);
+        $this->assertGuestCannotSetUpRoles();
+        $this->assertSame($previous, $setup->saved());
+        $this->assertFileDoesNotExist($dir.'/setup-link.txt');
     }
 
-    public function test_discovery_prints_a_direct_setup_url_without_a_code(): void
-    {
-        $output = new BufferedOutput;
-        event(new CommandFinished('package:discover', new ArrayInput([]), $output, 0));
-        $text = $output->fetch();
-        $this->assertStringContainsString('/cognito/setup', $text);
-        $this->assertStringNotContainsString('Installer code:', $text);
-        $this->assertStringNotContainsString('code_hash', file_get_contents(storage_path('app/cognito/setup-installation.json')));
-        event(new CommandFinished('package:discover', new ArrayInput([]), $output, 0));
-        $this->assertSame('', $output->fetch());
-    }
-
-    public function test_pending_setup_opens_directly_and_asks_whether_to_sync_users(): void
-    {
-        $this->install();
-        $this->get('/installer-home')->assertOk()->assertSee('Set up Cognito role mapping')->assertDontSee('Protected content');
-        $this->getJson('/installer-home')->assertUnauthorized();
-        $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
-        $this->get('/cognito/role-setup')->assertOk()->assertSee('Do you want to sync users with Cognito?')->assertSee('Yes, enable user sync')->assertSee('No, keep user sync disabled')->assertDontSee('Installer code');
-        $this->assertGuest();
-        Queue::assertNothingPushed();
-        $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
-    }
-
-    public function test_enabled_role_sync_without_mapping_cannot_be_saved_or_start_sync(): void
-    {
-        $this->install();
-        $this->post('/cognito/role-setup', ['mappings' => [], 'sync' => $this->sync(true)])->assertRedirect()->assertSessionHasErrors('mappings');
-        $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
-        $this->assertTrue(app(RoleSetupLink::class)->installerPending());
-        $this->get('/cognito/role-setup')->assertOk();
-        Queue::assertNothingPushed();
-    }
-
-    public function test_registration_and_profile_sync_can_be_saved_without_role_mapping(): void
-    {
-        $this->install();
-        $this->post('/cognito/role-setup', ['mappings' => [], 'sync' => $this->sync(false)])->assertOk()->assertSee('Public access is now closed');
-        $this->assertSame([], app(RoleSetup::class)->saved()['map']);
-        $this->assertFalse(app(RoleSetupLink::class)->installerPending());
-        $this->get('/cognito/role-setup')->assertForbidden();
-        $this->post('/cognito/role-setup', ['mappings' => []])->assertForbidden();
-        $this->get('/installer-public')->assertDontSee('Set up Cognito role mapping');
-        Queue::assertNothingPushed();
-    }
-
-    public function test_completed_setup_stays_closed_until_a_new_release_is_installed(): void
-    {
-        $this->install();
-        $this->post('/cognito/role-setup', ['mappings' => []])->assertOk();
-        $this->install();
-        $this->get('/cognito/role-setup')->assertForbidden();
-        $this->get('/cognito/setup')->assertOk()->assertDontSee('Installer code')->assertSee('no pending setup');
-        unlink(app(RoleSetup::class)->path());
-        $this->assertFalse(app(RoleSetupLink::class)->installerPending());
-        app(RoleSetupLink::class)->ensureForVersion('new-release');
-        $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
-    }
-
-    public function test_public_pending_setup_still_requires_csrf_to_save(): void
+    public function test_guest_can_save_role_setup_only_when_local_development_opts_in(): void
     {
         $this->app->instance('env', 'local');
-        $this->install();
-        $this->get('/cognito/role-setup')->assertOk();
-        $this->post('/cognito/role-setup', ['mappings' => []])->assertStatus(419);
-        $this->assertTrue(app(RoleSetupLink::class)->installerPending());
-        $this->post('/cognito/role-setup', ['mappings' => [], '_token' => session()->token()])->assertOk();
         $this->get('/cognito/role-setup')->assertForbidden();
+
+        config(['cognito.setup.public_access' => true]);
+        $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
+        $this->get('/cognito/role-setup')->assertOk()->assertSee('Save setup and role mapping')
+            ->assertSee('https://app.example.test/cognito/callback')
+            ->assertSee('https://app.example.test/cognito/signed-out')
+            ->assertDontSee('Edit URLs in Cognito settings');
+        $this->post('/cognito/role-setup', ['mappings' => []])->assertStatus(419);
+        $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
+
+        $payload = ['mappings' => [], '_token' => session()->token()];
+        $this->post('/cognito/role-setup', $payload)->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([], app(RoleSetup::class)->saved()['map']);
+        $this->assertGuest();
+
+        $this->app->instance('env', 'production');
+        $this->get('/cognito/setup')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertForbidden();
+        $this->post('/cognito/role-setup', $payload)->assertForbidden();
+    }
+
+    public function test_local_guest_can_save_urls_used_for_cognito_sign_in_and_sign_out(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['cognito.setup.public_access' => true, 'cognito.allow_local_http' => true]);
+        $callback = 'http://localhost:8019/cognito/callback';
+        $logout = 'http://127.0.0.1:8019/cognito/signed-out';
+
+        $this->get('/cognito/role-setup')->assertOk()->assertSee('name="local_urls[callback_uri]"', false);
+        $payload = ['mappings' => [], 'local_urls' => ['callback_uri' => $callback, 'logout_uri' => $logout]];
+        $this->post('/cognito/role-setup', $payload)->assertStatus(419);
+        $this->post('/cognito/role-setup', $payload + ['_token' => session()->token()])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertGuest();
+
+        $this->assertStringContainsString('redirect_uri='.rawurlencode($callback), $this->get('/cognito/login')->assertRedirect()->headers->get('Location'));
+        $this->assertStringContainsString('logout_uri='.rawurlencode($logout), $this->post('/cognito/logout', ['_token' => session()->token()])->assertRedirect()->headers->get('Location'));
+
+        $this->post('/cognito/role-setup', ['mappings' => [], '_token' => session()->token()])->assertRedirect();
+        $this->assertSame($callback, app(Settings::class)->uri('callback_uri'));
+        $this->post('/cognito/role-setup', ['mappings' => [], '_token' => session()->token(), 'local_urls' => ['callback_uri' => null]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(config('cognito.callback_uri'), app(Settings::class)->uri('callback_uri'));
+        $this->assertSame($logout, app(Settings::class)->uri('logout_uri'));
+        $this->app->instance('env', 'production');
+        $this->assertSame(config('cognito.logout_uri'), app(Settings::class)->uri('logout_uri'));
+    }
+
+    public function test_local_guest_cannot_save_a_nonlocal_or_mismatched_url(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['cognito.setup.public_access' => true]);
+        $this->get('/cognito/role-setup')->assertOk();
+        foreach (['https://other.example.test/cognito/callback', 'https://localhost/cognito/signed-out', 'http://localhost/cognito/callback'] as $callback) {
+            $this->post('/cognito/role-setup', [
+                'mappings' => [], '_token' => session()->token(), 'local_urls' => ['callback_uri' => $callback],
+            ])->assertRedirect()->assertSessionHasErrors('local_urls.callback_uri');
+        }
+        $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
+    }
+
+    private function assertGuestCannotSetUpRoles(): void
+    {
+        $this->get('/cognito/setup')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertForbidden();
+        $this->post('/cognito/role-setup', ['mappings' => []])->assertForbidden();
+        $this->postJson('/cognito/role-setup/roles', ['name' => 'Unauthorized'])->assertForbidden();
     }
 }

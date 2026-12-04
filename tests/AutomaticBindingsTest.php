@@ -47,7 +47,7 @@ final class AutomaticBindingsTest extends TestCase
         $this->assertSame(1, DB::table('migrations')->where('migration', '2026_12_01_000001_create_cognito_identities')->count());
     }
 
-    public function test_full_broker_callback_provisions_and_logs_in_without_host_bindings(): void
+    private function signedCallbackUrl(): string
     {
         $response = $this->get('/cognito/login')->assertRedirect();
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
@@ -58,7 +58,35 @@ final class AutomaticBindingsTest extends TestCase
             'https://test.auth.*' => Http::response(['id_token' => JWT::encode($claims, Keys::private(), 'RS256', 'test-key')]),
             'https://cognito-idp.*' => Http::response(['keys' => [Keys::jwk()]]),
         ]);
-        $this->get('/cognito/callback?'.http_build_query(['code' => 'code', 'state' => $query['state']]))->assertRedirect('/');
+
+        return '/cognito/callback?'.http_build_query(['code' => 'code', 'state' => $query['state']]);
+    }
+
+    public function test_signed_callback_cannot_create_an_unlinked_user_by_default(): void
+    {
+        $this->assertFalse(config('cognito.provisioning.create_users'));
+        $this->get($this->signedCallbackUrl())->assertForbidden();
+        $this->assertGuest();
+        $this->assertDatabaseCount('users', 0);
+        $this->assertDatabaseCount('cognito_identities', 0);
+    }
+
+    public function test_signed_callback_authenticates_a_prelinked_user_without_automatic_creation(): void
+    {
+        $user = FeatureUser::create(['name' => 'Local', 'email' => 'user@example.test', 'password' => 'local-password']);
+        app(LocalUsers::class)->link($user, $this->identity()->subject);
+
+        $this->get($this->signedCallbackUrl())->assertRedirect('/');
+        $this->assertAuthenticatedAs($user);
+        $this->assertDatabaseCount('users', 1);
+        $this->assertDatabaseCount('cognito_identities', 1);
+    }
+
+    public function test_full_broker_callback_provisions_and_logs_in_when_creation_is_enabled(): void
+    {
+        config(['cognito.provisioning.create_users' => true]);
+
+        $this->get($this->signedCallbackUrl())->assertRedirect('/');
         $this->assertAuthenticated();
         $user = FeatureUser::sole();
         $this->assertSame('remote-user', $user->name); // Cognito name is optional.
@@ -70,7 +98,8 @@ final class AutomaticBindingsTest extends TestCase
     public function test_disabled_and_deleted_users_are_denied_before_profile_updates(string $state): void
     {
         $resolver = app(UserResolver::class);
-        $user = $resolver->resolve($this->identity());
+        $user = FeatureUser::create(['name' => 'Local', 'email' => 'user@example.test', 'password' => 'local-password']);
+        app(LocalUsers::class)->link($user, $this->identity()->subject);
         if ($state === 'disabled') {
             $user->update(['disabled' => true]);
         } else {
@@ -104,6 +133,7 @@ final class AutomaticBindingsTest extends TestCase
     {
         config([
             'cognito.guard' => 'other',
+            'cognito.provisioning.create_users' => true,
             'auth.guards.other' => ['driver' => 'session', 'provider' => 'members'],
             'auth.providers.members' => ['driver' => 'eloquent', 'model' => \Example\Models\User::class],
         ]);

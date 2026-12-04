@@ -1,4 +1,23 @@
-# Verification record — 2 December 2026
+# Verification record — updated 3 December 2026
+
+## Code cleanup — 3 December 2026
+
+Removed unused controller parameters, an unused view-loop variable, a redundant query alias, duplicate mapping de-duplication, a one-use migration wrapper and repeated seed prerequisites. Privileged-role checks and redirect validation now share their existing policy implementations. Outbound role sync loads local role assignments once per sync rather than once per mapping. Encrypted website settings use a request/job-scoped snapshot to avoid repeated disk reads/decryption and mixed connection values during a concurrent settings update. Public package APIs, contract-required arguments and Laravel route/event/observer hooks were retained; absence of direct calls does not make these unused.
+
+## Security review — 3 December 2026
+
+Reviewed authentication, token verification/JWKS, redirects, session/recent-authentication checks, role provisioning, installer authority, settings/secret storage, outbound administration/sync, password and migration endpoints, and release workflow inputs. The changes address:
+
+- Role setup requires the host administrator gate by default. Guest setup requires both the local environment and an explicit opt-in. Legacy installer links and session grants have no effect.
+- Privileged role grants through environment/configuration mappings: all mapping sources now share case-insensitive built-in protection for `admin`, `super_admin`, `administrator` and configured preserved roles, including when the configured preserve list is empty.
+- Blocked-role checks using a custom role claim: checks cover both the standard and configured claims.
+- Reuse of recent-authentication proof from a different pool: sensitive password access now also checks the issuer.
+- Settings validation/credential handling: shared redirect validation rejects encoded external destinations; client secrets are removed from JSON, form and query input before old input can be flashed; corrupt encrypted settings fail closed.
+
+Regression coverage exercises these boundaries, secret retention/removal, CSRF, administrator access and scope refresh. Before the admin-only setup change, verification passed: 286 PHPUnit tests / 1,286 assertions, 26 release/hook checks, formatting, static analysis, Composer validation and the independent example smoke test. Both `composer audit --locked --format=json` and the example application's locked audit returned empty advisory and abandoned-package lists. A tracked/source-file credential-pattern scan found only the deliberately fake AWS access-key fixture in `tests/SyncSetupTest.php`; this scan does not inspect Git history or prove absence of every secret format.
+
+This is a source/dependency review and local verification, not a live deployment penetration test. AWS IAM, pool schema/app-client write permissions, TLS/proxy settings, session/lock infrastructure, logs and production storage permissions still require deployment verification. Broker compatibility deliberately omits PKCE; direct Cognito mode retains it. Migration signatures remain replayable inside the documented five-minute window. Local sessions are not continuously revalidated against Cognito. Broad public-route exceptions remain an administrative security decision. See [security boundaries](../SECURITY.md) for the operational requirements.
+
 
 ## Environment-driven sync and roles — current local checks
 

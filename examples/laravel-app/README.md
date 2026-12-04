@@ -21,7 +21,7 @@ php artisan config:cache
 php artisan serve --host=localhost --port=8000
 ```
 
-Open `http://localhost:8000`. The public home page links to sign-in and `/account`. The example explicitly exempts its named home route with `public_routes=['home']`. All other web routes are automatically protected by the package. The account route also uses `auth:web`; the account view includes the CSRF logout form. There are no password-login or password-reset routes. The public signed-out page requires an explicit click to sign back in.
+Open `http://localhost:8000`. The public home page links to sign-in and `/account`. The example applies `cognito` middleware to the account route and leaves the home page public by default. the account view includes the CSRF logout form. There are no password-login or password-reset routes. The public signed-out page requires an explicit click to sign back in.
 
 For production, use real HTTPS callback/logout URLs, `APP_ENV=production`, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true`, `COGNITO_ALLOW_LOCAL_HTTP=false`, independent APP_KEY/cookie names and shared sessions/locks across nodes. The sample uses file sessions and cache for a single-node installation; review the main README before scaling.
 

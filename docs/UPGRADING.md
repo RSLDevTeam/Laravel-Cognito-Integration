@@ -4,6 +4,10 @@ Use this guide when the application already has `rsl/laravel-cognito` installed.
 
 Version numbers below are examples. The target version must have an actual release tag in the configured private repository before Composer can install it.
 
+## Role setup access
+
+Define the host's `cognito-manage-role-setup` gate using a locally managed permission. Run `php artisan cognito:setup --roles` for missing Spatie support, review the prepared files, then apply migrations through Artisan. The previously bundled role seeder has been removed. Clear and rebuild cached routes during deployment. Existing role mappings and sync settings are retained. Old installer links and session grants have no effect. `COGNITO_ALLOW_PUBLIC_SETUP=true` enables guest role setup only under `APP_ENV=local`.
+
 ## 1. Check the installed version and release changes
 
 From the consuming application's directory:
@@ -20,7 +24,7 @@ Sign-in now targets `/login` with `client_id`, `response_type`, plus-encoded sco
 
 `LoginAttempt` contains state/nullable nonce/nullable verifier/expiry/redirect URI; `LoginAttemptStore::consume($session, $state)` and `IdTokenVerifier::verify($token, $nonce)` now require proof arguments. `AuthorizationClient::authorizationUrl($attempt, bool $reauthenticate = false)` supports forced sign-in. Direct callers must update these signatures.
 
-Composer installs Spatie Laravel Permission when absent. Existing Spatie installations are reused if their version satisfies the package constraint. Publish its configuration/tables if missing, review UUID/team settings, add `HasRoles` to the host model and seed existing mapped roles. Do not overwrite a host’s existing permission setup. No migration is run automatically.
+Composer installs Spatie Laravel Permission when absent. Existing Spatie installations are reused if their version satisfies the package constraint. Publish its configuration/tables if missing, review UUID/team settings, add `HasRoles` to the host model and create any missing roles you intend to map. Do not overwrite a host’s existing permission setup. No migration is run automatically.
 
 Merge the new configuration keys from [FEATURES.md](FEATURES.md). `attempt_limit` defaults to five. Optional role mapping, migration, sync and password routes remain disabled. Existing `UserResolver` / `AccessPolicy` bindings continue to work; role blocking is enforced before every resolver. The built-in Eloquent resolver and active-user access policy are now defaults when no host binding exists. The user model is inferred from the configured guard; existing custom bindings continue to win. Clear/rebuild config/routes, restart queue workers and test the host adapters before deployment.
 
@@ -30,15 +34,15 @@ New installations publish a seven-key connection config and copy only seven envi
 
 ### Automatic default bindings and migration registration
 
-Standard Eloquent applications no longer need AppServiceProvider bindings or `provisioning.model`. Existing custom bindings take precedence, and explicit configured class/model overrides are retained. Previously missing resolver/policy bindings produced a login error; the new default deliberately provisions and admits active local users from the verified pool. Keep a custom AccessPolicy when the app restricts membership beyond active-account status. AdminAuthorization and controlled legacy ownership remain explicit, denied-by-default contracts.
+Standard Eloquent applications no longer need AppServiceProvider bindings or `provisioning.model`. Existing custom bindings take precedence, and explicit configured class/model overrides are retained. The built-in resolver now requires an existing identity link. If your app relied on automatic creation for first-time sign-ins, set `COGNITO_AUTO_CREATE_USERS=true` before upgrading and rebuild the config cache. Existing links continue to work. Custom resolvers retain control over account creation. Keep a custom AccessPolicy when the app restricts sign-in beyond active-account status. AdminAuthorization and controlled legacy ownership remain explicit, denied-by-default contracts.
 
-The identity migration is registered with the normal `artisan migrate` command. Existing applied migrations with its original filename are not rerun. Review its users table/key assumptions before deployment; publish/adapt custom UUID/ULID migrations before applying, or set `provisioning.load_migrations=false`. No database migration runs on provider boot. Refresh config/routes and normal application workers after deployment.
+The identity migration is registered with the normal `artisan migrate` command. Existing applied migrations with its original filename are not rerun. On first application it uses the configured user model's table, key name and type. If you already published a copy, review that copy because it overrides the package migration. Changing the user key or identity table on an existing installation requires a separate data migration. No database migration runs on provider boot. Refresh config/routes and normal application workers after deployment.
 
 ### Automatic web-route protection
 
-All routes in the web middleware group now require Cognito authentication by default, including previously public home/marketing pages. Configure `public_routes` (route-name patterns) and/or `public_paths` (URL patterns) before rollout for pages intended to stay public. Actual package sign-in/callback/logout/signed-out/reauthentication routes are exempt without a broad prefix bypass. Password routes keep their own sensitive-action middleware. Non-web API routes are unaffected.
+Global web-route protection is now opt-in. **If your application relied on the previous default, explicitly enable protection before deploying this upgrade.** Set `COGNITO_PROTECT_WEB_ROUTES=true` or `'protect_web_routes' => true` in the host's Cognito configuration, or apply explicit `cognito` middleware to the routes that need it. If you previously saved this option in the Cognito settings page, the saved value takes precedence. Rebuild the configuration cache and verify that guests are still denied on protected routes.
 
-Existing `auth` routes redirect to Cognito first, and local-only sessions do not qualify. To retain an earlier manually selected scope, set `protect_web_routes=false`; explicit `cognito` middleware continues working. Refresh config/routes and test guest redirects, exceptions, signed callbacks and logout before deployment.
+When you enable global protection, configure `public_routes` or `public_paths` for any web pages that should remain public. Existing Laravel `auth` routes keep their normal behavior when global protection is off. The package's login and callback routes keep their own safeguards, as do password and administrator routes.
 
 ### Environment-driven roles and sync
 

@@ -62,7 +62,7 @@ final class InstallerSetupTest extends TestCase
         $this->get('/cognito/role-setup')->assertForbidden();
 
         config(['cognito.setup.public_access' => true]);
-        $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
+        $this->get('/cognito/setup')->assertRedirect('/cognito/settings');
         $this->get('/cognito/role-setup')->assertOk()->assertSee('Save setup and role mapping')
             ->assertSee('https://app.example.test/cognito/callback')
             ->assertSee('https://app.example.test/cognito/signed-out')

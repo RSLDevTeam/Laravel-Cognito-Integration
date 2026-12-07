@@ -3,7 +3,6 @@
 namespace RSL\LaravelCognito\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use RSL\LaravelCognito\Services\WebsiteSettings;
 
@@ -11,15 +10,14 @@ final class SettingsController
 {
     private function authorize(Request $request): void
     {
-        $user = $request->user(config('cognito.guard'));
-        abort_unless($user && Gate::forUser($user)->allows('cognito-manage-settings'), 403);
+        abort_unless(WebsiteSettings::canManage($request), 403);
     }
 
     public function show(Request $request, WebsiteSettings $settings): mixed
     {
         $this->authorize($request);
 
-        return response()->view('cognito::settings', ['fields' => $settings->fields(), 'values' => $settings->values()])
+        return response()->view('cognito::settings', ['fields' => $settings->fields(), 'values' => $settings->values(), 'pending' => $settings->pending()])
             ->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
@@ -44,9 +42,14 @@ final class SettingsController
                     ARRAY_FILTER_USE_BOTH
                 ))
                 ->withHeaders(['Cache-Control' => 'private, no-store']);
+        } catch (\Throwable) {
+            // File/parser exceptions can contain environment values. Never expose them.
+            return redirect()->route(config('cognito.routes.name_prefix').'settings')
+                ->withErrors(['settings' => 'Settings could not be saved. Ask your administrator to check that the application environment file, configuration cache and setup storage are writable, then try again.'])
+                ->withHeaders(['Cache-Control' => 'private, no-store']);
         }
 
-        return redirect()->route(config('cognito.routes.name_prefix').'settings')->with('status', 'Cognito settings saved. Changes apply to future requests and sign-ins.')
+        return redirect()->route(config('cognito.routes.name_prefix').'settings')->with('status', 'Cognito setup confirmed. Settings saved to .env. Restart long-running workers to apply changes.')
             ->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 }

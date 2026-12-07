@@ -12,7 +12,7 @@ cp .env.example .env
 php artisan key:generate
 ```
 
-Set real values for the existing pool/domain and this example's app client in `.env`. Local callbacks are `http://localhost:8000/cognito/callback` and `http://localhost:8000/cognito/signed-out`; allowlist them in AWS. Never put real credentials in `.env.example`. Then prepare **only this disposable example's** database:
+Set real values for the existing pool/domain and this example's app client in `.env`. The callback and sign-out URLs are derived from `APP_URL`. With the example default, allowlist `http://localhost:8000/cognito/callback` and `http://localhost:8000/cognito/signed-out` in your Cognito app client. Never put real credentials in `.env.example`. Then prepare **only this disposable example's** database:
 
 ```sh
 touch database/database.sqlite

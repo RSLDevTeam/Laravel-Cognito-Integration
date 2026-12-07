@@ -4,12 +4,14 @@ namespace RSL\LaravelCognito\Services;
 
 use Illuminate\Config\Repository;
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use RSL\LaravelCognito\Exceptions\CognitoException;
 
-/** Runtime overrides stay out of Laravel's configuration cache. */
+/** Review connection settings and persist them in the host environment file. */
 final class WebsiteSettings
 {
     private ?array $snapshot = null;
@@ -55,12 +57,48 @@ final class WebsiteSettings
         }
         if ($this->snapshot === null) {
             clearstatcache(true, $path);
-            $this->snapshot = is_file($path)
-                ? json_decode(Crypt::decryptString(file_get_contents($path)), true, 512, JSON_THROW_ON_ERROR)
-                : [];
+            if (is_file($this->confirmationPath())) {
+                // .env is loaded by Laravel, including when configuration is cached.
+                $this->snapshot = [];
+                foreach ([...array_keys($this->fields()), 'client_secret'] as $key) {
+                    $value = config('cognito.'.$key);
+                    if (in_array($key, ['callback_uri', 'logout_uri'], true) && ($value === null || $value === '')) {
+                        continue;
+                    }
+                    $this->snapshot[$key] = $value;
+                }
+            } else {
+                // Keep old installations working until an administrator confirms migration.
+                $this->snapshot = is_file($path)
+                    ? json_decode(Crypt::decryptString(file_get_contents($path)), true, 512, JSON_THROW_ON_ERROR)
+                    : [];
+            }
         }
 
         return $this->snapshot;
+    }
+
+    public function confirmationPath(): string
+    {
+        return storage_path('app/cognito/setup.json');
+    }
+
+    public function pending(): bool
+    {
+        $path = $this->confirmationPath();
+        $confirmation = is_file($path) ? json_decode(file_get_contents($path), true) : null;
+
+        return ($confirmation['version'] ?? null) !== app(RoleSetup::class)->version();
+    }
+
+    public static function canManage(Request $request): bool
+    {
+        if (RoleSetup::allowsGuestSetup()) {
+            return true;
+        }
+        $user = $request->user(config('cognito.guard'));
+
+        return $user && Gate::forUser($user)->allows('cognito-manage-settings');
     }
 
     public function values(): array
@@ -80,7 +118,7 @@ final class WebsiteSettings
         foreach ($this->fields() as $key => $field) {
             $rules[$key] = $field[2];
             if ($field[1] === 'list') {
-                $rules[$key.'.*'] = ['required', 'string', 'max:255'];
+                $rules[$key.'.*'] = ['required', 'string', 'max:255', 'not_regex:/,/'];
                 if (is_string($input[$key] ?? null)) {
                     $input[$key] = preg_split('/\R/', trim($input[$key]), -1, PREG_SPLIT_NO_EMPTY);
                     $input[$key] = array_values(array_filter(array_map('trim', $input[$key]), fn ($value) => $value !== ''));
@@ -116,9 +154,14 @@ final class WebsiteSettings
             }
         }
         $values['client_secret'] = $clearSecret ? null : (($secret !== null && $secret !== '') ? $secret : app(Settings::class)->get('client_secret'));
+        app(EnvironmentSettings::class)->save($values);
         $files = new Filesystem;
-        $files->ensureDirectoryExists(dirname($this->path()), 0700);
-        $files->replace($this->path(), Crypt::encryptString(json_encode($values, JSON_THROW_ON_ERROR)), 0600);
+        $files->ensureDirectoryExists(dirname($this->confirmationPath()), 0700);
+        $files->replace($this->confirmationPath(), json_encode(['version' => app(RoleSetup::class)->version()], JSON_THROW_ON_ERROR), 0600);
+        $files->delete($this->path());
+        foreach ($values as $key => $value) {
+            config(['cognito.'.$key => $value]);
+        }
         $this->snapshotPath = $this->path();
         $this->snapshot = $values;
     }

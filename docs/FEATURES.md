@@ -6,13 +6,13 @@ The source WordPress plugin was inspected in the neighbouring `WP-Cognito/wp-con
 
 ## Minimal installation
 
-The base package `.env.example` and published `config/cognito.php` contain only seven connection settings: region, pool ID, domain, client ID, client secret, callback URI and logout URI. The package automatically binds its Eloquent resolver and active-user access policy, using the configured guard's Eloquent user model. No host provider changes are required for standard users. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration. The identity migration runs through normal `php artisan migrate`; package boot does not execute database migrations. Custom schemas can publish/adapt that migration or set `provisioning.load_migrations=false` and manage their own table.
+The base package `.env.example` shows the region, pool ID, domain, client ID and client secret. The published `config/cognito.php` also supports optional callback and sign-out URL overrides. Both URLs default to `APP_URL` plus the corresponding route paths. The package automatically binds its Eloquent resolver and active-user access policy, using the configured guard's Eloquent user model. No host provider changes are required for standard users. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration. The identity migration runs through normal `php artisan migrate`; package boot does not execute database migrations. Custom schemas can publish/adapt that migration or set `provisioning.load_migrations=false` and manage their own table.
 
 For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. Empty role-preservation lists replace the defaults rather than retaining privileged role names implicitly.
 
 ## Environment-only role mapping and sync (0.2.0-rc.6)
 
-Keep the seven connection values and add only the features needed:
+Keep the connection settings and add only the features needed:
 
 ```dotenv
 COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'

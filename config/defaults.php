@@ -30,7 +30,7 @@ return [
     ],
     'setup' => ['public_access' => (bool) env('COGNITO_ALLOW_PUBLIC_SETUP', false)], // Only honored in Laravel's local environment.
     'fallback' => env('COGNITO_FALLBACK', '/'), // Relative local path only.
-    'attempt_limit' => 5,
+    'attempt_limit' => (int) env('COGNITO_ATTEMPT_LIMIT', 5),
     'attempt_lifetime' => (int) env('COGNITO_ATTEMPT_LIFETIME', 300),
     'clock_skew' => (int) env('COGNITO_CLOCK_SKEW', 30), // Bounded to 0..120 seconds.
     'connect_timeout' => (int) env('COGNITO_CONNECT_TIMEOUT', 3),

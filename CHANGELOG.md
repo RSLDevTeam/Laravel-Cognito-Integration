@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0-rc.10 — automatic configuration review and .env settings
+
+- Prompt for connection configuration automatically after installation and package upgrades; redirect authorized settings administrators to the review form and show a notice on other HTML pages.
+- Save website-managed Cognito connection settings to the host `.env`, preserving unrelated entries, clearing cached configuration and recording only the reviewed version in setup storage.
+- Migrate legacy encrypted connection settings into `.env` after explicit review and save; retain administrator authorization, CSRF checks and private secret handling.
+
 ## 0.2.0-rc.9 — local setup and safer defaults
 
 - Add administrator-managed Cognito connection settings and derive unset callback and sign-out URLs from `APP_URL`.

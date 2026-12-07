@@ -1,5 +1,11 @@
 # Upgrade an existing Laravel application
 
+## Automatic connection setup and .env persistence
+
+After upgrading, administrators authorized by the `cognito-manage-settings` gate are redirected from normal HTML web pages to `/cognito/settings` until they review and save the connection settings for this package version. Other HTML visitors see a setup notice; host login and JSON responses continue normally. `/cognito/setup` leads authorized settings administrators to connection setup first when confirmation is pending. Define this gate using a trusted local administrator permission. If the application has no usable local administrator login, prepare configuration locally using the explicitly opted-in local setup flow before deploying; production setup is never public.
+
+The form now writes the host `.env` atomically and clears Laravel's configuration cache. Ensure the environment file, cache and `storage/app/cognito` are writable by the application. Restart long-running processes after saving and rebuild the configuration cache if required by your deployment. Host configuration must use the corresponding environment variables; deployment-level environment overrides still take precedence. Existing `storage/app/cognito/settings.enc` values prefill the form and remain active until confirmation; a successful save migrates them into `.env` and removes that old file. The new `setup.json` receipt stores only the confirmed package version. Back up private `.env` securely and persist the receipt across deployments. No database settings table or migration is introduced.
+
 Use this guide when the application already has `rsl/laravel-cognito` installed. New installations and package-not-found troubleshooting are covered in the [installation guide](INSTALLATION.md); maintainers creating a new package version should use the [release guide](RELEASING.md).
 
 Version numbers below are examples. The target version must have an actual release tag in the configured private repository before Composer can install it.
@@ -30,7 +36,7 @@ Merge the new configuration keys from [FEATURES.md](FEATURES.md). `attempt_limit
 
 ### Minimal configuration cleanup
 
-New installations publish a seven-key connection config and copy only seven environment values. Advanced defaults now load internally from `config/defaults.php`; existing published configs and advanced environment overrides continue to work. You may remove default-only entries from your host config, retaining intentional overrides and private secret references. Nested groups can specify just changed keys; explicit lists, including empty lists, replace their defaults. Do not overwrite an existing config or delete private credentials. Rebuild the host config cache after the upgrade. Optional features remain disabled. The package now supplies default resolver/access-policy bindings and infers the host Eloquent user model.
+New installations can publish the connection config and copy the example’s connection settings. Callback and sign-out URLs derive from `APP_URL` unless overridden. Advanced defaults now load internally from `config/defaults.php`; existing published configs and advanced environment overrides continue to work. You may remove default-only entries from your host config, retaining intentional overrides and private secret references. Nested groups can specify just changed keys; explicit lists, including empty lists, replace their defaults. Do not overwrite an existing config or delete private credentials. Rebuild the host config cache after the upgrade. Optional features remain disabled. The package now supplies default resolver/access-policy bindings and infers the host Eloquent user model.
 
 ### Automatic default bindings and migration registration
 

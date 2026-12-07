@@ -119,7 +119,9 @@ final class WebsiteSettings
             $rules[$key] = $field[2];
             if ($field[1] === 'list') {
                 $rules[$key.'.*'] = ['required', 'string', 'max:255', 'not_regex:/,/'];
-                if (is_string($input[$key] ?? null)) {
+                if (array_key_exists($key, $input) && $input[$key] === null) {
+                    $input[$key] = [];
+                } elseif (is_string($input[$key] ?? null)) {
                     $input[$key] = preg_split('/\R/', trim($input[$key]), -1, PREG_SPLIT_NO_EMPTY);
                     $input[$key] = array_values(array_filter(array_map('trim', $input[$key]), fn ($value) => $value !== ''));
                 }

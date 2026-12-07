@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased — land on home after saving role setup
+## Unreleased — save settings with empty lists
+
+- Accept blank public-path, public-route, and blocked-role fields in the Cognito settings form.
+
+## 0.1.7 — land on home after saving role setup
 
 - Show the app home page immediately after saving role setup when Cognito connection settings are awaiting review. The home page still displays the review notice.
 - Return to the app home page after successfully saving Cognito connection settings.

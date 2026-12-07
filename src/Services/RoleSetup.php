@@ -11,6 +11,8 @@ use RuntimeException;
 
 final class RoleSetup
 {
+    public const HOME_REDIRECT_FLASH = 'cognito.role_setup_saved';
+
     public static function allowsGuestSetup(): bool
     {
         return app()->isLocal() && config('cognito.setup.public_access') === true;

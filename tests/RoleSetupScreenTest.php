@@ -178,6 +178,22 @@ final class RoleSetupScreenTest extends TestCase
         $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
     }
 
+    public function test_role_save_lands_on_home_even_when_connection_review_is_pending(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['cognito.setup.public_access' => true]);
+        Route::middleware('web')->get('/', fn () => response('<html><body>Application home</body></html>'));
+        Role::create(['name' => 'teacher', 'guard_name' => 'web']);
+
+        $this->get('/')->assertRedirect('/cognito/settings');
+        $this->followingRedirects()->post('/cognito/role-setup', [
+            '_token' => session()->token(),
+            'mappings' => [['source' => 'instructor', 'targets' => ['teacher']]],
+        ])->assertOk()->assertSee('Application home')->assertSee('Cognito configuration needs review');
+        $this->assertSame(['instructor' => ['teacher']], app(RoleSetup::class)->saved()['map']);
+        $this->get('/')->assertRedirect('/cognito/settings');
+    }
+
     public function test_mapping_builder_starts_empty_and_only_renders_existing_mappings(): void
     {
         $this->administrator();

@@ -23,7 +23,10 @@ final class ProtectWebRoutes
 
     public function handle(Request $request, Closure $next): mixed
     {
+        $returningFromRoleSetup = $request->is('/') && $request->hasSession()
+            && $request->session()->has(RoleSetup::HOME_REDIRECT_FLASH);
         if (config('cognito.routes.enabled') && $request->isMethod('GET') && ! $request->expectsJson()
+            && ! $returningFromRoleSetup
             && ! $this->packageEndpoint($request) && app(WebsiteSettings::class)->pending()
             && WebsiteSettings::canManage($request)) {
             return redirect()->route(config('cognito.routes.name_prefix').'settings')

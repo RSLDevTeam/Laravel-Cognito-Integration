@@ -217,6 +217,6 @@ final class RoleSetupController
         $urls = isset($data['local_urls']) && RoleSetup::allowsGuestSetup() ? $setup->prepareLocalUrls($data['local_urls'], $settings) : null;
         $setup->save($map, $sync, $urls);
 
-        return back()->with('status', 'Cognito settings and role mapping saved. They apply to future events, sign-ins and sign-outs; existing users were not changed.');
+        return redirect('/')->with('status', 'Cognito settings and role mapping saved. They apply to future events, sign-ins and sign-outs; existing users were not changed.');
     }
 }

@@ -215,7 +215,7 @@ final class AuthenticationTest extends TestCase
     {
         $this->begin();
         config(['cognito.domain' => 'bad/host']);
-        $this->post('/cognito/logout')->assertOk()->assertSee('Your local session has ended');
+        $this->post('/cognito/logout')->assertOk()->assertSee('Your session in '.config('app.name').' has ended');
         $this->assertGuest();
     }
 

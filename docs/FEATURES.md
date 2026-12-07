@@ -6,20 +6,20 @@ The source WordPress plugin was inspected in the neighbouring `WP-Cognito/wp-con
 
 ## Minimal installation
 
-The base package `.env.example` and published `config/cognito.php` contain only seven connection settings: region, pool ID, domain, client ID, client secret, callback URI and logout URI. The package automatically binds its Eloquent resolver and active-user access policy, using the configured guard's Eloquent user model. No host provider changes are required for standard users. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration. The identity migration runs through normal `php artisan migrate`; package boot does not execute database migrations. Custom schemas can publish/adapt that migration or set `provisioning.load_migrations=false` and manage their own table.
+The base package `.env.example` shows the region, pool ID, domain, client ID and client secret. The published `config/cognito.php` also supports optional callback and sign-out URL overrides. Both URLs default to `APP_URL` plus the corresponding route paths. The package automatically binds its Eloquent resolver and active-user access policy, using the configured guard's Eloquent user model. No host provider changes are required for standard users. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration. The identity migration runs through normal `php artisan migrate`; package boot does not execute database migrations. Custom schemas can publish/adapt that migration or set `provisioning.load_migrations=false` and manage their own table.
 
 For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. Empty role-preservation lists replace the defaults rather than retaining privileged role names implicitly.
 
 ## Environment-only role mapping and sync (0.2.0-rc.6)
 
-Keep the seven connection values and add only the features needed:
+Keep the connection settings and add only the features needed:
 
 ```dotenv
 COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'
 COGNITO_SYNC_ENABLED=true
 ```
 
-A nonempty JSON role map automatically enables Cognito-to-Laravel role mapping. Only names in this map can be assigned; unknown token roles cannot create roles. Configured local roles are created as needed in the selected guard. Existing `admin` / `super_admin` roles are preserved and cannot be newly granted from a claim by default.
+A nonempty JSON role map automatically enables Cognito-to-Laravel role mapping. Only names in this map can be assigned; unknown token roles cannot create roles. Configured local roles are created as needed in the selected guard. Built-in `admin`, `super_admin` and `administrator` roles and configured preserved roles cannot be newly granted from a claim. Matching is case insensitive, and built-in protections remain even with an empty preserved-role list.
 
 The sync master switch enables queued local registration/profile sync; when mapping is enabled it also enables mapped-role sync. This is an explicit opt-in to writing the configured pool. A role map alone needs no IAM access. Sync alone needs no Spatie model trait. Nothing writes to Cognito until sync is enabled and a local event/job runs.
 
@@ -32,7 +32,7 @@ php artisan migrate
 php artisan queue:work database --queue=cognito
 ```
 
-When Spatie roles are enabled, `cognito:setup` publishes missing permission config/migrations and the standard role seeder without overwriting existing files and adds the fully qualified `HasRoles` trait to the inferred host user model. It is an explicit CLI source change: review/commit the modified model and new migration. It never changes source during ordinary requests or provider boot, and never runs migrations or seeders by itself. The explicit installer preparation button invokes this command without replacing access; a separate reviewed migration button applies pending database changes. Laravel's normal Composer package discovery prints the public setup URL and a private installer code once on installation or a changed release. Visitors see a website setup button; entering the code unlocks setup without login or server-file access. A 30-minute session can be unlocked again with the same code until the mapping is saved, which revokes the code and hides the button. Only the code hash is persisted. Discovery also writes an optional single-use fallback URL to `storage/app/cognito/setup-link.txt`; this file is owner-only and its secret URL is never printed. The [role setup screen](../README.md#administrator-role-setup-screen) provides separate publish, seed and mapping actions without logging in. The setup command can explicitly replace a lost or expired link in the same private file. Open the link once within 30 minutes; the browser grant ends at that deadline or when a mapping is saved. Until a mapping is saved, the next web request or package discovery automatically replaces expired access with a new private link. Retrieve it from the same private file without running a command. Live sessions remain valid until expiry; completion stops renewal for that release. Generating another link replaces previous temporary access. Ongoing administrator access can use the host's setup gate. Existing Spatie trait use is retained; conflicting custom role methods/properties require a custom adapter instead of being overwritten. UUID/ULID hosts must prepare a compatible Spatie schema before this automatic standard-bigint setup. Restart long-running application/queue workers after setup so they load the model trait.
+When using Spatie roles, run `php artisan cognito:setup --roles` to prepare missing permission files and add the `HasRoles` trait to the host model. Review these files, then run `php artisan migrate`. Create local roles explicitly before mapping them. The setup command preserves existing files and does not execute migrations or seeders. Conflicting role APIs and UUID/ULID schemas may require manual preparation. Restart long-running workers to load the model and configuration changes. The [role setup screen](../README.md#administrator-role-setup-screen) requires an authenticated user authorized by the host gate by default. Set `COGNITO_ALLOW_PUBLIC_SETUP=true` under `APP_ENV=local` to allow guest access during development.
 
 No `AppServiceProvider` or PHP configuration changes are required for standard sync. The package supplies a sync-only AdminAuthorization policy, enables only required create/update operations and allowlists only profile fields plus the selected custom role attribute. The policy refuses reads/writes outside the sync execution scope and always denies password setting, verification and deletion. Existing custom authorization bindings remain in control. Successful remote sync writes are persisted in `cognito_sync_audits` with local user ID, immutable username, action, attribute names and time, without attribute values or secrets. Its migration is registered automatically when sync is enabled; run normal migrations before starting workers. Remote-success/audit-failure stays a terminal reconciliation case.
 
@@ -52,7 +52,8 @@ Optional environment overrides, only when needed:
 | `COGNITO_QUEUE_CONNECTION` | `database`; `sync.queue` remains `cognito` |
 | `COGNITO_PUBLIC_PATHS` | Comma-separated public URL patterns, e.g. `/,about,legal/*` |
 | `COGNITO_PUBLIC_ROUTES` | Comma-separated public route-name patterns, e.g. `health,public.*` |
-| `COGNITO_PROTECT_WEB_ROUTES` | True; false restores manual middleware selection |
+| `COGNITO_AUTO_CREATE_USERS` | False; set true to let the built-in resolver create local users on first sign-in |
+| `COGNITO_PROTECT_WEB_ROUTES` | False; set true to protect the entire web group |
 
 Malformed JSON/role-map values fail configuration rather than silently permitting arbitrary roles. Explicit host PHP configuration and bindings still override package defaults. In older published configs, remove stale default-only `roles`, `sync` or `admin` overrides if you want the new environment-derived defaults; an explicit `COGNITO_ADMIN_ENABLED=false` also continues to deny sync administration. Keep intentionally restrictive overrides.
 
@@ -69,6 +70,9 @@ The domain and callback come from environment/configuration; staging hostnames a
 Relative `url.intended` values take priority over the fallback. Set `COGNITO_FIRST_LOGIN_REDIRECT=/welcome` for newly provisioned local accounts when there is no intended destination. External redirects are rejected. Custom resolvers can return a newly created Eloquent user with `wasRecentlyCreated`; host-specific onboarding state can instead be implemented inside the host flow.
 
 ## Install Spatie and choose provisioning
+
+The built-in resolver requires an existing Cognito identity link by default. Use `COGNITO_AUTO_CREATE_USERS=true` to opt into local user creation on first sign-in. For rules that must decide who may receive a new account, use a host `UserResolver` that checks eligibility before creating the account.
+
 
 Spatie is a **required package dependency**: `composer require rsl/laravel-cognito` installs it in the main Laravel project automatically when absent. Composer reuses an existing compatible version. To record it as an explicit top-level application requirement, the requested command is:
 
@@ -89,8 +93,10 @@ Publish/review the Cognito config and identity migration as described in the REA
 ```php
 'user_resolver' => \RSL\LaravelCognito\Auth\EloquentUserResolver::class,
 'provisioning' => [
+    'create_users' => true, // Optional. Enable first-sign-in account creation.
     'model' => \App\Models\User::class,
     'identity_table' => 'cognito_identities',
+    // 'user_key_type' => 'ulid', // For models that do not declare the key type via Laravel's traits.
     'claims' => ['email' => 'email', 'username' => 'cognito:username', 'name' => 'name'],
     'columns' => [
         'email' => 'email', 'username' => null, 'name' => 'name',
@@ -116,11 +122,13 @@ Mapped roles are replaced on each login. Missing/unknown role values remove mana
 
 ## Automatic protection and public pages
 
-By default **every route in Laravel's `web` middleware group requires a Cognito-authenticated session**, including unnamed routes and routes already using Laravel's `auth` middleware. No per-route `cognito` middleware or bootstrap/AppServiceProvider changes are needed. Normal web routes can be declared unchanged:
+By default, only routes with explicit `cognito` middleware require Cognito authentication:
 
 ```php
-Route::get('/account', AccountController::class)->name('account');
+Route::get('/account', AccountController::class)->middleware('cognito')->name('account');
 ```
+
+Set `COGNITO_PROTECT_WEB_ROUTES=true` (or `'protect_web_routes' => true` in the host's Cognito configuration) to require a Cognito session for the entire `web` group, including unnamed routes and routes using Laravel's `auth` middleware.
 
 Guest browser GETs preserve their relative path/query and redirect to the package login route. A successful callback returns to that destination. JSON requests on protected web routes receive `401 {"error":"cognito_authentication_required"}`. A local login alone does not satisfy Cognito authentication. Non-web/API routes retain the host's existing authentication.
 
@@ -133,9 +141,7 @@ Add only needed exceptions to the host's existing `config/cognito.php`:
 'public_paths' => ['/', 'about', 'contact', 'legal/*'], // Paths, without query strings.
 ```
 
-There are no public pages configured by default. Paths match with or without a leading slash, root is `/`, and `*` is an explicit wildcard. Route-name exceptions are preferable when URLs may change. Exceptions skip Cognito protection only; independent host middleware still applies. No new environment variables are required. After editing exceptions, refresh the normal Laravel config cache.
-
-For an application that deliberately wants manual route selection, set `'protect_web_routes' => false`. Then the existing `->middleware('cognito')` alias protects selected routes as before. This opt-out does not disable an explicitly attached `cognito` middleware. Existing automatic and explicit middleware can coexist.
+Global protection starts with an empty exception list. Paths match with or without a leading slash, root is `/`, and `*` is an explicit wildcard. Route-name exceptions are preferable when URLs may change. Exceptions skip Cognito protection only; independent host middleware still applies. After enabling global protection or editing exceptions, refresh the normal Laravel config cache.
 
 ## Queued Laravel-to-Cognito sync
 
@@ -207,4 +213,4 @@ Release candidate 1 sent a nonce the RSL broker does not support. Update to `0.2
 
 ### Website-configured sync
 
-The installer setup form also supports a master sync switch, region, pool ID, AWS access/secret keys, registration/profile triggers, and role sync with a `custom:user_role` default destination. See [website sync settings](../README.md#cognito-sync-and-aws-credentials-in-the-website-setup). Credentials are authenticated-encrypted with Laravel's application key; saved settings are runtime overrides rather than edits to `.env` or cached PHP configuration. Empty key fields retain saved credentials; explicit removal restores the default AWS credential chain. The form never displays saved keys, and validation does not flash submitted keys. The website can prepare role support and run reviewed migrations through protected buttons. Select request execution for sync without a worker, or background execution with a hosting-managed worker. Request execution happens after commit, retains local saves on remote failure, and does not automatically retry. The form explicitly asks whether to enable user sync and never bulk uploads existing accounts. No live AWS validation is performed by saving the form.
+The administrator setup form also supports a master sync switch, region, pool ID, AWS access/secret keys, registration/profile triggers, and role sync with a `custom:user_role` default destination. See [website sync settings](../README.md#cognito-sync-and-aws-credentials-in-the-website-setup). Credentials are authenticated-encrypted with Laravel's application key; saved settings are runtime overrides rather than edits to `.env` or cached PHP configuration. Empty key fields retain saved credentials; explicit removal restores the default AWS credential chain. The form never displays saved keys, and validation does not flash submitted keys. Select request execution for sync without a worker, or background execution with a hosting-managed worker. Request execution happens after commit, retains local saves on remote failure, and does not automatically retry. The form explicitly asks whether to enable user sync and never bulk uploads existing accounts. No live AWS validation is performed by saving the form.

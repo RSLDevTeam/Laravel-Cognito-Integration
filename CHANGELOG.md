@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0-rc.10 — automatic configuration review and .env settings
+
+- Prompt for connection configuration automatically after installation and package upgrades; redirect authorized settings administrators to the review form and show a notice on other HTML pages.
+- Save website-managed Cognito connection settings to the host `.env`, preserving unrelated entries, clearing cached configuration and recording only the reviewed version in setup storage.
+- Migrate legacy encrypted connection settings into `.env` after explicit review and save; retain administrator authorization, CSRF checks and private secret handling.
+
+## 0.2.0-rc.9 — local setup and safer defaults
+
+- Add administrator-managed Cognito connection settings and derive unset callback and sign-out URLs from `APP_URL`.
+- Allow explicitly opted-in local guest setup to prepare the Cognito and Spatie tables and save localhost sign-in URLs.
+- Give local roles and Cognito mappings compact action menus for mobile editing and removal.
+- Remove bundled role seeding. Prepare the Spatie tables and map Cognito role values to existing local roles.
+- Derive the identity migration foreign key from the host Eloquent user model. Support bigint, UUID and ULID keys on custom user tables.
+- Make first-sign-in account creation opt-in for the built-in resolver. Existing identity links continue to work.
+- Make global web-route protection opt-in. Apps that relied on the previous default must enable it explicitly or attach Cognito middleware to protected routes.
+- Require the host administrator gate for browser role setup by default. Allow guest setup only when explicitly enabled in the local environment. Use Artisan to prepare role support and run migrations. Package discovery and upgrades no longer create installer credentials.
+- Replace the prefilled role list with an add/remove mapping builder and preserve saved mappings and validation input.
+- Require a valid mapping before enabling role sync.
+
 ## 0.2.0-rc.8 — website installer and encrypted sync configuration
 
 - Show a website setup button after installation or a package update, unlocked without login by a private installer code printed during package discovery. Revoke installer access when settings and role mapping are saved.

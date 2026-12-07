@@ -4,118 +4,207 @@ namespace RSL\LaravelCognito\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use RSL\LaravelCognito\CognitoServiceProvider;
+use Illuminate\Validation\ValidationException;
+use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\RolePreparation;
+use RSL\LaravelCognito\Services\RoleRules;
 use RSL\LaravelCognito\Services\RoleSetup;
+use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\SyncSetup;
 use RSL\LaravelCognito\Services\WebsiteMigrations;
+use Spatie\Permission\Models\Role;
 use Throwable;
 
 final class RoleSetupController
 {
-    public function show(Request $request, RoleSetup $setup): mixed
+    private const ROLE_NAME_RULES = ['required', 'string', 'max:128', 'regex:/^[\\pL\\pN][\\pL\\pN ._:-]*$/uD'];
+
+    public function show(Request $request, RoleSetup $setup, RolePreparation $preparation, WebsiteMigrations $migrations, Settings $settings): mixed
     {
         $map = $setup->saved()['map'] ?? config('cognito.roles.map', []);
-        $sources = array_values(array_unique(array_merge([
-            'instructor', 'provisional_instructor', 'parent', 'learner', 'group_leader',
-            'contributor', 'editor', 'author', 'administrator', 'examiner', 'shop_manager', 'subscriber',
-        ], array_keys($map))));
+        $mappingRows = [];
+        foreach ($map as $source => $targets) {
+            $mappingRows[] = ['source' => (string) $source, 'targets' => (array) $targets];
+        }
+        $oldRows = $request->old('mappings');
+        if ($oldRows !== null) {
+            $mappingRows = is_array($oldRows) ? array_slice(array_values($oldRows), 0, 100) : [];
+            $mappingRows = array_values(array_filter($mappingRows, fn ($row) => is_array($row) && is_string($row['source'] ?? null)));
+        }
+
+        $user = $request->user(config('cognito.guard'));
+        $canEditLocalUrls = RoleSetup::allowsGuestSetup();
+        $urls = [];
+        foreach (['callback_uri', 'logout_uri'] as $key) {
+            $value = $settings->get($key);
+            if ($canEditLocalUrls) {
+                $value = $request->old('local_urls.'.$key, $value);
+            }
+            $urls[$key] = is_string($value) ? $value : '';
+        }
 
         return response()->view('cognito::role-setup', [
-            'map' => $map, 'sources' => $sources,
-            'roles' => array_values(array_diff($setup->localRoles(), $setup->protectedRoles())),
+            'mappingRows' => $mappingRows,
+            'roles' => $setup->mappableRoles(),
+            'rolesReady' => $setup->rolesReady(),
             'pending' => $setup->pending(),
             'sync' => app(SyncSetup::class)->form(),
             'hasCredentials' => ! empty(app(SyncSetup::class)->options()['credentials']),
-            'migrationPlan' => app(WebsiteMigrations::class)->plan(),
-        ])->header('Cache-Control', 'no-store');
+            'callbackUrl' => $urls['callback_uri'],
+            'logoutUrl' => $urls['logout_uri'],
+            'canEditLocalUrls' => $canEditLocalUrls,
+            'canEditConnection' => $user && Gate::forUser($user)->allows('cognito-manage-settings'),
+            'databaseReady' => $preparation->ready(),
+            'migrationPlan' => $migrations->available() ? $migrations->plan() : null,
+        ]);
     }
 
-    public function publish(Request $request): mixed
+    public function initialize(Request $request, WebsiteMigrations $migrations, RolePreparation $roles): mixed
     {
-        $code = Artisan::call('vendor:publish', ['--provider' => CognitoServiceProvider::class, '--tag' => 'cognito-seeders']);
-        abort_unless($code === 0, 500, 'The role seeder could not be published.');
-
-        return back()->with('status', 'Role seeder published. Existing files were preserved.');
-    }
-
-    public function prepare(): mixed
-    {
-        try {
-            $code = Artisan::call('cognito:setup', ['--roles' => true, '--no-link' => true]);
-        } catch (Throwable) {
-            return back()->withErrors(['setup' => 'Role support could not be prepared. Check that the application user model and database directories are writable and compatible with standard Spatie roles.']);
-        }
-        if ($code !== 0) {
-            return back()->withErrors(['setup' => 'Role support needs application-specific preparation. UUID/ULID users require a matching permission migration.']);
-        }
-
-        return back()->with('status', 'Role support prepared. Review the pending migrations below, then run them.');
-    }
-
-    public function migrate(Request $request, WebsiteMigrations $migrations): mixed
-    {
+        abort_unless($migrations->available(), 404);
         $data = $request->validate(['migration_plan' => ['required', 'string', 'size:64']]);
-        $plan = $migrations->plan();
-        if (! hash_equals($plan['fingerprint'], $data['migration_plan'])) {
-            return back()->withErrors(['migrations' => 'Pending migrations changed. Review the updated list and try again.']);
+        $reviewed = $migrations->plan();
+        $redirect = redirect()->route(config('cognito.routes.name_prefix').'role-setup');
+        if (! hash_equals($reviewed['fingerprint'], $data['migration_plan'])) {
+            return $redirect->withErrors(['setup' => 'The migration list changed. Review the updated list and try again.']);
         }
-        if ($plan['files'] === []) {
-            return back()->with('status', 'All migrations are already applied.');
-        }
+
         try {
-            $code = Artisan::call('migrate', ['--path' => array_values($plan['files']), '--realpath' => true, '--force' => true]);
-        } catch (Throwable) {
-            return back()->withErrors(['migrations' => 'Migration failed. Some earlier changes may have completed. Review the refreshed list before retrying.']);
-        }
-        if ($code !== 0) {
-            return back()->withErrors(['migrations' => 'Migrations did not finish successfully. Review the refreshed list before retrying.']);
+            $published = $roles->prepare()['migration'];
+            $prepared = $migrations->plan();
+            if (array_diff_assoc($reviewed['hashes'], $prepared['hashes']) !== []
+                || array_diff_assoc($prepared['hashes'], $reviewed['hashes'] + $published) !== []
+                || in_array(false, $prepared['hashes'], true)) {
+                return $redirect->withErrors(['setup' => 'The migration list changed during preparation. Review it and try again.']);
+            }
+            if ($prepared['files'] !== [] && Artisan::call('migrate', [
+                '--path' => array_values($prepared['files']), '--realpath' => true, '--no-interaction' => true,
+            ]) !== 0) {
+                return $redirect->withErrors(['setup' => 'Database setup did not finish. Review the remaining migrations before retrying.']);
+            }
+        } catch (Throwable $exception) {
+            $reason = $exception instanceof CognitoException ? $exception->reason : null;
+            Log::warning('Cognito database preparation failed.', ['reason' => $reason, 'exception_type' => get_class($exception)]);
+
+            return $redirect->withErrors(['setup' => match ($reason) {
+                'permission_migration_requires_custom_keys' => 'Prepare a Spatie migration that matches your UUID or ULID user keys, then try again.',
+                'existing_role_api_requires_custom_adapter' => 'This user model already has role methods. Use a compatible role adapter.',
+                'host_user_model_not_editable', 'permission_files_not_writable' => 'The application files could not be updated. Prepare role support through Artisan.',
+                default => 'Database setup did not finish. Some changes may have been applied. Review the remaining migrations and check the application log.',
+            }]);
         }
 
-        return back()->with('status', 'The reviewed migrations have been applied. You can now seed roles.');
+        return $redirect->with('status', 'Database setup complete. You can now create or map local roles.');
     }
 
-    public function seed(Request $request): mixed
+    public function createRole(Request $request, RoleSetup $setup): mixed
     {
-        abort_unless(is_file(database_path('seeders/RoleSeeder.php')), 422, 'Publish the role seeder first.');
-        abort_unless(Schema::hasTable(config('permission.table_names.roles', 'roles')), 422, 'Run the permission migrations first.');
-        require_once database_path('seeders/RoleSeeder.php');
-        $code = Artisan::call('db:seed', ['--class' => 'Database\\Seeders\\RoleSeeder', '--force' => true]);
-        abort_unless($code === 0, 500, 'Roles could not be seeded.');
+        abort_unless($setup->rolesReady(), 422, 'Run the permission migrations first.');
+        $data = $request->validate(['name' => self::ROLE_NAME_RULES]);
+        $this->assertUnprotectedRole($data['name']);
+        $model = config('permission.models.role');
+        $role = $model::findOrCreate($data['name'], config('cognito.guard'));
+        if (app(RoleRules::class)->isProtected($role->name)) {
+            throw ValidationException::withMessages(['name' => 'This role name is reserved.']);
+        }
 
-        return back()->with('status', 'Roles seeded. No users were assigned roles.');
+        return response()->json(['name' => $role->name]);
     }
 
-    public function save(Request $request, RoleSetup $setup): mixed
+    public function renameRole(Request $request, RoleSetup $setup): mixed
+    {
+        $data = $request->validate(['role' => ['required', 'string', 'max:128'], 'name' => self::ROLE_NAME_RULES]);
+        $this->assertUnprotectedRole($data['name']);
+
+        return DB::transaction(function () use ($data, $setup) {
+            $role = $this->unusedRole($data['role'], $setup);
+            if ($role->newQuery()->where('guard_name', $role->guard_name)->where('name', $data['name'])->whereKeyNot($role->getKey())->exists()) {
+                throw ValidationException::withMessages(['name' => 'A local role already has this name.']);
+            }
+            $role->update(['name' => $data['name']]);
+
+            return response()->json(['name' => $role->name]);
+        });
+    }
+
+    public function deleteRole(Request $request, RoleSetup $setup): mixed
+    {
+        $data = $request->validate(['role' => ['required', 'string', 'max:128']]);
+        DB::transaction(fn () => $this->unusedRole($data['role'], $setup)->delete());
+
+        return response()->json(['name' => $data['role']]);
+    }
+
+    private function unusedRole(string $name, RoleSetup $setup): Role
+    {
+        abort_unless($setup->rolesReady(), 422, 'Run the permission migrations first.');
+        $this->assertUnprotectedRole($name);
+        $model = config('permission.models.role');
+        abort_unless(is_string($model) && is_a($model, Role::class, true), 422, 'Manage roles for this permission model in your application.');
+        $role = $model::query()->where('name', $name)->where('guard_name', config('cognito.guard'))->lockForUpdate()->firstOrFail();
+        $this->assertUnprotectedRole($role->name);
+
+        foreach ([$setup->saved()['map'] ?? [], config('cognito.roles.map', [])] as $map) {
+            foreach ($map as $targets) {
+                if (in_array($role->name, (array) $targets, true)) {
+                    throw ValidationException::withMessages(['role' => 'Remove this role from its saved mappings before changing it.']);
+                }
+            }
+        }
+        $assignments = $role->getConnection()->table(config('permission.table_names.model_has_roles'));
+        if ($assignments->where(config('permission.column_names.role_pivot_key') ?? 'role_id', $role->getKey())->exists() || $role->permissions()->exists()) {
+            throw ValidationException::withMessages(['role' => 'Manage roles that have users or permissions in your application.']);
+        }
+
+        return $role;
+    }
+
+    private function assertUnprotectedRole(string $name): void
+    {
+        if (app(RoleRules::class)->isProtected($name)) {
+            throw ValidationException::withMessages(['name' => 'Choose a name that is not reserved for privileged roles.']);
+        }
+    }
+
+    public function save(Request $request, RoleSetup $setup, Settings $settings): mixed
     {
         $keys = $request->only(['aws_access_key', 'aws_secret_key']);
         $request->replace($request->except(['aws_access_key', 'aws_secret_key']));
         $request->query->remove('aws_access_key');
         $request->query->remove('aws_secret_key');
+        if ($request->boolean('mappings_present') && ! $request->exists('mappings')) {
+            $request->merge(['mappings' => []]);
+        }
         $sync = $request->has('sync') ? app(SyncSetup::class)->prepare((array) $request->input('sync'), $keys) : null;
         $data = $request->validate([
+            'local_urls' => RoleSetup::allowsGuestSetup() ? ['sometimes', 'array:callback_uri,logout_uri'] : ['prohibited'],
+            'local_urls.callback_uri' => ['nullable', 'string', 'max:2048'],
+            'local_urls.logout_uri' => ['nullable', 'string', 'max:2048'],
             'mappings' => ['present', 'array', 'max:100'],
             'mappings.*' => ['array:source,targets'],
-            'mappings.*.source' => ['nullable', 'string', 'max:128', 'regex:/^[A-Za-z0-9_:-]+$/D'],
+            'mappings.*.source' => ['nullable', 'string', 'max:128', 'regex:/^[^,\\p{C}]+$/uD'],
             'mappings.*.targets' => ['sometimes', 'array', 'max:100'],
-            'mappings.*.targets.*' => ['string', Rule::in(array_diff($setup->localRoles(), $setup->protectedRoles()))],
+            'mappings.*.targets.*' => ['string', Rule::in($setup->mappableRoles())],
         ]);
         $map = [];
         foreach ($data['mappings'] as $row) {
-            $targets = array_values(array_unique($row['targets'] ?? []));
+            $targets = $row['targets'] ?? [];
             if ($targets !== []) {
                 Validator::make($row, ['source' => ['required']])->validate();
                 $map[$row['source']] = array_values(array_unique(array_merge($map[$row['source']] ?? [], $targets)));
             }
         }
-        $setup->save($map, $sync);
-        $request->attributes->set('cognito.role_mapping_saved', true);
-        if ($request->attributes->get('cognito.temporary_role_setup') === true) {
-            return response()->view('cognito::role-setup-complete');
+        if ($sync !== null && $sync['enabled'] && $sync['roles'] && $map === []) {
+            throw ValidationException::withMessages(['mappings' => 'Map at least one Cognito role to a role in '.config('app.name').' before enabling role sync.']);
         }
+        $urls = isset($data['local_urls']) && RoleSetup::allowsGuestSetup() ? $setup->prepareLocalUrls($data['local_urls'], $settings) : null;
+        $setup->save($map, $sync, $urls);
 
-        return back()->with('status', 'Cognito settings and role mapping saved. They apply to future events and sign-ins; existing users were not changed.');
+        return back()->with('status', 'Cognito settings and role mapping saved. They apply to future events, sign-ins and sign-outs; existing users were not changed.');
     }
 }

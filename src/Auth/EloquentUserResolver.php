@@ -40,6 +40,9 @@ final class EloquentUserResolver implements UserResolver
     {
         $table = $this->settings->get('provisioning.identity_table');
         $link = DB::table($table)->where('issuer', $identity->issuer)->where('subject', $identity->subject)->first();
+        if (! $link && $this->settings->get('provisioning.create_users') !== true) {
+            throw new CognitoException('account_link_required');
+        }
         $user = $link ? $this->users->query()->whereKey($link->user_id)->lockForUpdate()->first() : $this->users->model();
         if (! $user || ($link && ! $this->users->active($user))) {
             throw new CognitoException('local_account_disabled');
@@ -50,9 +53,8 @@ final class EloquentUserResolver implements UserResolver
         }
         $email = strtolower($email);
         $column = $this->users->column('email');
-        $query = $this->users->query();
-        $collision = $query;
-        $collision->whereRaw('lower('.$query->getQuery()->getGrammar()->wrap($column).') = ?', [$email]);
+        $collision = $this->users->query();
+        $collision->whereRaw('lower('.$collision->getQuery()->getGrammar()->wrap($column).') = ?', [$email]);
         if ($user->exists) {
             $collision->whereKeyNot($user->getKey());
         }

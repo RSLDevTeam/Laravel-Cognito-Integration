@@ -3,4 +3,4 @@
 use Illuminate\Support\Facades\Route;
 
 Route::view('/', 'home')->name('home');
-Route::view('/account', 'account')->middleware('auth:web')->block(120, 10);
+Route::view('/account', 'account')->middleware('cognito')->block(120, 10);

@@ -123,7 +123,11 @@ final class WebsiteSettingsTest extends TestCase
         Route::middleware('web')->get('/dashboard', fn () => response('<html><body>Dashboard</body></html>'));
         $this->get('/dashboard')->assertRedirect('/cognito/settings');
         $this->get('/cognito/settings')->assertOk()->assertSee('Cognito setup needs your review');
-        $this->followingRedirects()->post('/cognito/settings', $this->input())
+        $this->followingRedirects()->post('/cognito/settings', array_replace($this->input(), [
+            'public_paths' => '',
+            'public_routes' => '',
+            'blocked_roles' => '',
+        ]))
             ->assertOk()->assertSee('Application home')->assertDontSee('configuration needs review');
         $this->get('/dashboard')->assertOk()->assertDontSee('configuration needs review');
         file_put_contents(app(WebsiteSettings::class)->confirmationPath(), json_encode(['version' => 'old-release']));

@@ -8,7 +8,7 @@ The source WordPress plugin was inspected in the neighbouring `WP-Cognito/wp-con
 
 The base package `.env.example` shows the region, pool ID, domain, client ID and client secret. The published `config/cognito.php` also supports optional callback and sign-out URL overrides. Both URLs default to `APP_URL` plus the corresponding route paths. The package automatically binds its Eloquent resolver and active-user access policy, using the configured guard's Eloquent user model. No host provider changes are required for standard users. Advanced defaults live inside the package in `config/defaults.php` and load automatically; do not publish or edit that internal file. Add only needed feature overrides to the host's `config/cognito.php`. The optional environment flags below are supported for existing installs, but are not a required checklist. Laravel session/cache/queue infrastructure stays under the host application's own configuration. The identity migration runs through normal `php artisan migrate`; package boot does not execute database migrations. Custom schemas can publish/adapt that migration or set `provisioning.load_migrations=false` and manage their own table.
 
-For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. Empty role-preservation lists replace the defaults rather than retaining privileged role names implicitly.
+For example, enabling the password form needs only `'password' => ['enabled' => true]` alongside its documented model/admin/ownership setup; the remaining password defaults are inherited. The host application can set a role-preservation list to manage specific roles locally.
 
 ## Environment-only role mapping and sync (0.2.0-rc.6)
 
@@ -19,7 +19,7 @@ COGNITO_ROLE_MAP='{"teacher":"teacher","student":"student"}'
 COGNITO_SYNC_ENABLED=true
 ```
 
-A nonempty JSON role map automatically enables Cognito-to-Laravel role mapping. Only names in this map can be assigned; unknown token roles cannot create roles. Configured local roles are created as needed in the selected guard. Built-in `admin`, `super_admin` and `administrator` roles and configured preserved roles cannot be newly granted from a claim. Matching is case insensitive, and built-in protections remain even with an empty preserved-role list.
+A nonempty JSON role map automatically enables Cognito-to-Laravel role mapping. Only names in this map can be assigned; unknown token roles cannot create roles. Configured local roles are created as needed in the selected guard. The host application can preserve selected roles from Cognito mapping. The preservation check is case insensitive and the list is empty by default.
 
 The sync master switch enables queued local registration/profile sync; when mapping is enabled it also enables mapped-role sync. This is an explicit opt-in to writing the configured pool. A role map alone needs no IAM access. Sync alone needs no Spatie model trait. Nothing writes to Cognito until sync is enabled and a local event/job runs.
 
@@ -44,7 +44,7 @@ Optional environment overrides, only when needed:
 | --- | --- |
 | `COGNITO_ROLES_ENABLED` | Inferred from a nonempty `COGNITO_ROLE_MAP`; explicit false disables inbound mapping |
 | `COGNITO_ROLE_CLAIM` | `custom:user_role` |
-| `COGNITO_PRESERVE_ROLES` | `admin,super_admin` |
+| `COGNITO_PRESERVE_ROLES` | Empty |
 | `COGNITO_CREATE_MAPPED_ROLES` | True for an environment role map; create only approved local roles |
 | `COGNITO_SYNC_REGISTRATION` / `COGNITO_SYNC_PROFILE` | Inherit the sync master switch; separately overridable |
 | `COGNITO_SYNC_ROLES` | Master switch AND mapping enabled; separately overridable |
@@ -116,7 +116,7 @@ The default `EloquentAccessPolicy` admits persisted active users of the inferred
 
 Accounts are matched by durable issuer/subject. An email collision fails safely, even when the email is verified. Existing local password hashes are preserved. New users receive a random hashed password for schema compatibility. Alternate email claims are never treated as verified solely because `email_verified` is true for Cognito's standard email claim. Linking existing accounts requires a separate, freshly proven ownership/admin flow; the existing `AccountLinker` example shows that boundary.
 
-Mapped roles are replaced on each login. Missing/unknown role values remove managed roles. Unmanaged local roles and configured privileged roles remain. Protected roles cannot be newly granted from claims. Set `roles.preserve=[]` only if deliberate remote management of those roles is appropriate. Custom permission systems can implement `RoleAdapter`; installing Spatie remains automatic even when using another adapter.
+Mapped roles are replaced on each login. Missing/unknown role values remove managed roles. Unmanaged local roles and roles configured in `roles.preserve` remain. Cognito claims cannot grant roles on the preservation list. Custom permission systems can implement `RoleAdapter`; installing Spatie remains automatic even when using another adapter.
 
 `COGNITO_BLOCKED_ROLES=student,parent` blocks exact, case-sensitive values from **`custom:user_role`** before any resolver, local writes or login, regardless of the mapping claim. Token values can be comma separated; whitespace is trimmed. `student` matches `student, staff`, but not `Student` or `student-helper`. Malformed non-string role claims fail safely. Existing sessions are not automatically revoked.
 

@@ -59,7 +59,7 @@ return [
         'enabled' => $rolesEnabled, 'claim' => env('COGNITO_ROLE_CLAIM', 'custom:user_role'), 'map' => $roleMap,
         'create_mapped' => (bool) env('COGNITO_CREATE_MAPPED_ROLES', $roleMap !== []),
         'adapter' => SpatieRoleAdapter::class, // RoleAdapter for the host permissions system.
-        'preserve' => EnvironmentOptions::strings(env('COGNITO_PRESERVE_ROLES', 'admin,super_admin')),
+        'preserve' => EnvironmentOptions::strings(env('COGNITO_PRESERVE_ROLES', '')),
     ],
     'migration' => [
         'enabled' => (bool) env('COGNITO_MIGRATION_ENABLED', false),

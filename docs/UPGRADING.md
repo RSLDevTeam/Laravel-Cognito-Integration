@@ -14,6 +14,8 @@ Version numbers below are examples. The target version must have an actual relea
 
 Define the host's `cognito-manage-role-setup` gate using a locally managed permission. Run `php artisan cognito:setup --roles` for missing Spatie support, review the prepared files, then apply migrations through Artisan. The previously bundled role seeder has been removed. Clear and rebuild cached routes during deployment. Existing role mappings and sync settings are retained. Old installer links and session grants have no effect. `COGNITO_ALLOW_PUBLIC_SETUP=true` enables guest role setup only under `APP_ENV=local`.
 
+Role names are eligible for mapping by default. Before upgrading, review existing mappings that target `admin`, `administrator`, or `super_admin`. A mapping previously ignored by the package can now take effect on sign-in. Add any role your application manages locally to `roles.preserve` or `COGNITO_PRESERVE_ROLES`.
+
 ## 1. Check the installed version and release changes
 
 From the consuming application's directory:

@@ -106,9 +106,9 @@ final class EnvironmentFeaturesTest extends TestCase
         $this->assertSame(['health', 'public.*'], config('cognito.public_routes'));
     }
 
-    public function test_roles_from_env_are_created_only_from_the_map_and_privileged_roles_are_never_granted(): void
+    public function test_roles_from_env_are_created_only_from_the_map_and_configured_preserved_roles_are_not_granted(): void
     {
-        $this->environment(['COGNITO_AUTO_CREATE_USERS' => 'true', 'COGNITO_ROLE_MAP' => '{"staff":"local_staff","power":"admin"}']);
+        $this->environment(['COGNITO_AUTO_CREATE_USERS' => 'true', 'COGNITO_ROLE_MAP' => '{"staff":"local_staff","power":"admin"}', 'COGNITO_PRESERVE_ROLES' => 'ADMIN']);
         $identity = new VerifiedIdentity(array_replace($this->claims(), ['custom:user_role' => 'staff,power,unknown']));
         $user = app(UserResolver::class)->resolve($identity);
         $this->assertTrue($user->hasRole('local_staff'));
@@ -117,21 +117,20 @@ final class EnvironmentFeaturesTest extends TestCase
         Queue::assertNothingPushed();
     }
 
-    public function test_privileged_mapping_is_case_insensitive_and_cannot_be_enabled_by_clearing_preserved_roles(): void
+    public function test_role_names_have_no_package_reservations(): void
     {
         config([
             'cognito.provisioning.create_users' => true,
             'cognito.roles.enabled' => true,
             'cognito.roles.create_mapped' => true,
-            'cognito.roles.preserve' => [],
-            'cognito.roles.map' => ['power' => ['admin', 'Admin', 'administrator', 'ADMINISTRATOR', 'super_admin']],
+            'cognito.roles.map' => ['power' => ['admin', 'administrator', 'super_admin']],
         ]);
+        $this->assertSame([], config('cognito.roles.preserve'));
         $user = app(UserResolver::class)->resolve(new VerifiedIdentity(array_replace($this->claims(), ['custom:user_role' => 'power'])));
-        $this->assertSame([], $user->getRoleNames()->all());
-        $this->assertSame(0, Role::count());
-        $user->assignRole(Role::create(['name' => 'administrator', 'guard_name' => 'web']));
+        $this->assertTrue($user->hasAllRoles(['admin', 'administrator', 'super_admin']));
+        $this->assertSame(3, Role::count());
         app(RoleRules::class)->apply($user, new VerifiedIdentity($this->claims()));
-        $this->assertTrue($user->fresh()->hasRole('administrator'));
+        $this->assertSame([], $user->fresh()->getRoleNames()->all());
     }
 
     public function test_blocked_roles_are_checked_in_the_configured_claim(): void

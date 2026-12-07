@@ -49,7 +49,7 @@ final class SettingsController
                 ->withHeaders(['Cache-Control' => 'private, no-store']);
         }
 
-        return redirect()->route(config('cognito.routes.name_prefix').'settings')->with('status', 'Cognito setup confirmed. Settings saved to .env. Restart long-running workers to apply changes.')
+        return redirect('/')->with('status', 'Cognito setup confirmed. Settings saved to .env. Restart long-running workers to apply changes.')
             ->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 }

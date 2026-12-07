@@ -48,7 +48,7 @@ final class WebsiteSettingsTest extends TestCase
     {
         $this->administrator();
         $data = array_replace($this->input(), ['domain' => 'new.example.test', 'clock_skew' => '45', 'broker_compatibility' => '0', 'public_paths' => "about\nlegal/*", 'client_secret' => 'new-client-secret']);
-        $this->post('/cognito/settings', $data)->assertRedirect('/cognito/settings')->assertSessionHasNoErrors();
+        $this->post('/cognito/settings', $data)->assertRedirect('/')->assertSessionHasNoErrors()->assertSessionHas('status');
         $this->assertSame('https://new.example.test', app(Settings::class)->domain());
         $this->assertSame(45, app(Settings::class)->integer('clock_skew', 0, 120));
         $this->assertFalse(app(Settings::class)->get('broker_compatibility'));
@@ -72,7 +72,7 @@ final class WebsiteSettingsTest extends TestCase
     {
         $this->administrator();
         $this->post('/cognito/settings', array_replace($this->input(), ['pool_id' => 'us-east-1_WRONG', 'client_secret' => 'private-secret']))
-            ->assertSessionHasErrors('connection')->assertSessionMissing('_old_input.client_secret');
+            ->assertRedirect('/cognito/settings')->assertSessionHasErrors('connection')->assertSessionMissing('_old_input.client_secret');
         $this->assertFileDoesNotExist(app(WebsiteSettings::class)->path());
         $this->post('/cognito/settings', array_replace($this->input(), ['clock_skew' => 999]))->assertSessionHasErrors('clock_skew');
         $this->post('/cognito/settings', array_replace($this->input(), ['callback_uri' => 'http://evil.example.test/callback']))->assertSessionHasErrors('connection');
@@ -119,10 +119,12 @@ final class WebsiteSettingsTest extends TestCase
     public function test_upgrade_redirects_administrator_until_configuration_is_confirmed(): void
     {
         $this->administrator();
+        Route::middleware('web')->get('/', fn () => response('<html><body>Application home</body></html>'));
         Route::middleware('web')->get('/dashboard', fn () => response('<html><body>Dashboard</body></html>'));
         $this->get('/dashboard')->assertRedirect('/cognito/settings');
         $this->get('/cognito/settings')->assertOk()->assertSee('Cognito setup needs your review');
-        $this->post('/cognito/settings', $this->input())->assertSessionHasNoErrors();
+        $this->followingRedirects()->post('/cognito/settings', $this->input())
+            ->assertOk()->assertSee('Application home')->assertDontSee('configuration needs review');
         $this->get('/dashboard')->assertOk()->assertDontSee('configuration needs review');
         file_put_contents(app(WebsiteSettings::class)->confirmationPath(), json_encode(['version' => 'old-release']));
         $this->get('/dashboard')->assertRedirect('/cognito/settings');

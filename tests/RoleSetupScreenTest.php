@@ -70,16 +70,24 @@ final class RoleSetupScreenTest extends TestCase
 
     public function test_administrator_can_create_local_roles_but_cannot_run_deployment_actions(): void
     {
-        $this->administrator();
+        $user = $this->administrator();
+        config(['cognito.roles.preserve' => ['Owner']]);
         $this->get('/cognito/setup')->assertRedirect('/cognito/role-setup');
         $this->get('/cognito/role-setup')->assertOk()->assertSee('Save setup and role mapping');
         foreach (['publish', 'prepare', 'initialize', 'migrate', 'seed'] as $action) {
             $this->post('/cognito/role-setup/'.$action)->assertNotFound();
         }
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Content editor'])->assertOk()->assertJsonPath('name', 'Content editor');
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Content editor'])->assertOk();
-        $this->postJson('/cognito/role-setup/roles', ['name' => 'Administrator'])->assertUnprocessable();
-        $this->assertSame(1, Role::count());
+        $this->postJson('/cognito/role-setup/roles', ['name' => 'Content editor'])->assertOk()
+            ->assertJsonPath('name', 'Content editor')->assertJsonPath('mappable', true);
+        foreach (['Administrator', 'admin', 'super_admin', 'Owner', 'Administrator'] as $name) {
+            $this->postJson('/cognito/role-setup/roles', ['name' => $name])->assertOk()
+                ->assertJsonPath('name', $name)->assertJsonPath('mappable', $name !== 'Owner');
+        }
+        $this->assertSame(5, Role::count());
+        $this->assertSame([], $user->fresh()->getRoleNames()->all());
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertViewHas('roles', ['Administrator', 'Content editor', 'admin', 'super_admin'])
+            ->assertViewHas('localOnlyRoles', ['Owner']);
     }
 
     public function test_multiple_roles_can_be_created_renamed_and_deleted_independently(): void
@@ -94,9 +102,38 @@ final class RoleSetupScreenTest extends TestCase
         $this->get('/cognito/role-setup')->assertOk()->assertViewHas('roles', ['Editor']);
     }
 
-    public function test_roles_in_use_or_reserved_cannot_be_changed_from_setup(): void
+    public function test_role_setup_lists_existing_roles_once_across_guards(): void
+    {
+        $this->administrator();
+        config(['app.name' => 'MusicTeacher', 'cognito.roles.preserve' => ['administrator']]);
+        foreach (['web' => ['teacher', 'administrator'], 'api' => ['teacher', 'administrator', 'receptionist'], 'staff' => ['receptionist']] as $guard => $names) {
+            foreach ($names as $name) {
+                Role::create(['name' => $name, 'guard_name' => $guard]);
+            }
+        }
+
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertViewHas('roles', ['teacher'])
+            ->assertViewHas('localOnlyRoles', ['administrator', 'receptionist'])
+            ->assertSee('Manage roles in MusicTeacher')
+            ->assertSee('<option value="administrator" disabled>administrator (local only)</option>', false)
+            ->assertSee('<option value="receptionist" disabled>receptionist (local only)</option>', false)
+            ->assertDontSee('<option value="receptionist">', false);
+
+        $endpoint = '/cognito/role-setup/roles';
+        $this->patchJson($endpoint, ['role' => 'teacher', 'name' => 'receptionist'])->assertOk()
+            ->assertJsonPath('nameStillExists', true);
+        $this->deleteJson($endpoint, ['role' => 'receptionist'])->assertOk()
+            ->assertJsonPath('nameStillExists', true);
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertViewHas('roles', [])
+            ->assertViewHas('localOnlyRoles', ['administrator', 'receptionist', 'teacher']);
+    }
+
+    public function test_roles_in_use_or_preserved_by_the_app_cannot_be_changed_from_setup(): void
     {
         $admin = $this->administrator();
+        config(['cognito.roles.preserve' => ['administrator']]);
         $endpoint = '/cognito/role-setup/roles';
         $assigned = Role::create(['name' => 'Assigned', 'guard_name' => 'web']);
         $admin->assignRole($assigned);
@@ -114,20 +151,23 @@ final class RoleSetupScreenTest extends TestCase
     public function test_saved_mapping_is_persistent_and_used_by_role_rules_on_future_signins(): void
     {
         $user = $this->administrator();
-        Role::create(['name' => 'learner', 'guard_name' => 'web']);
-        $this->post('/cognito/role-setup', ['mappings' => [['source' => 'student', 'targets' => ['learner']]]])->assertRedirect();
-        $this->assertSame(['student' => ['learner']], (new RoleSetup)->saved()['map']);
+        Role::create(['name' => 'administrator', 'guard_name' => 'web']);
+        $this->get('/cognito/role-setup')->assertOk()
+            ->assertSee('<option value="administrator" >administrator</option>', false);
+        $this->post('/cognito/role-setup', ['mappings' => [['source' => 'power', 'targets' => ['administrator']]]])->assertRedirect();
+        $this->assertSame(['power' => ['administrator']], (new RoleSetup)->saved()['map']);
         $this->assertTrue(app(Settings::class)->get('roles.enabled'));
         $this->assertFalse(app(RoleSetup::class)->pending());
-        $this->assertFalse($user->hasRole('learner'));
-        $identity = new VerifiedIdentity(['iss' => 'https://issuer.example', 'sub' => 'subject', 'custom:user_role' => 'student']);
+        $this->assertFalse($user->hasRole('administrator'));
+        $identity = new VerifiedIdentity(['iss' => 'https://issuer.example', 'sub' => 'subject', 'custom:user_role' => 'power']);
         app(RoleRules::class)->apply($user, $identity);
-        $this->assertTrue($user->fresh()->hasRole('learner'));
+        $this->assertTrue($user->fresh()->hasRole('administrator'));
     }
 
-    public function test_mapping_rejects_missing_wrong_guard_and_privileged_roles(): void
+    public function test_mapping_rejects_missing_wrong_guard_and_app_preserved_roles(): void
     {
         $this->administrator();
+        config(['cognito.roles.preserve' => ['administrator']]);
         Role::create(['name' => 'administrator', 'guard_name' => 'web']);
         Role::create(['name' => 'editor', 'guard_name' => 'api']);
         foreach (['missing', 'administrator', 'editor'] as $role) {

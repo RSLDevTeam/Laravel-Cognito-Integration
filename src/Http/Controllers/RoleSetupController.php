@@ -48,9 +48,13 @@ final class RoleSetupController
             $urls[$key] = is_string($value) ? $value : '';
         }
 
+        $localRoles = $setup->localRoles();
+        $mappableRoles = $setup->mappableRoles();
+
         return response()->view('cognito::role-setup', [
             'mappingRows' => $mappingRows,
-            'roles' => $setup->mappableRoles(),
+            'roles' => $mappableRoles,
+            'localOnlyRoles' => array_values(array_diff($localRoles, $mappableRoles)),
             'rolesReady' => $setup->rolesReady(),
             'pending' => $setup->pending(),
             'sync' => app(SyncSetup::class)->form(),
@@ -106,14 +110,13 @@ final class RoleSetupController
     {
         abort_unless($setup->rolesReady(), 422, 'Run the permission migrations first.');
         $data = $request->validate(['name' => self::ROLE_NAME_RULES]);
-        $this->assertUnprotectedRole($data['name']);
         $model = config('permission.models.role');
         $role = $model::findOrCreate($data['name'], config('cognito.guard'));
-        if (app(RoleRules::class)->isProtected($role->name)) {
-            throw ValidationException::withMessages(['name' => 'This role name is reserved.']);
-        }
 
-        return response()->json(['name' => $role->name]);
+        return response()->json([
+            'name' => $role->name,
+            'mappable' => ! app(RoleRules::class)->isProtected($role->name),
+        ]);
     }
 
     public function renameRole(Request $request, RoleSetup $setup): mixed
@@ -128,16 +131,25 @@ final class RoleSetupController
             }
             $role->update(['name' => $data['name']]);
 
-            return response()->json(['name' => $role->name]);
+            return response()->json([
+                'name' => $role->name,
+                'nameStillExists' => in_array($data['role'], $setup->localRoles(), true),
+            ]);
         });
     }
 
     public function deleteRole(Request $request, RoleSetup $setup): mixed
     {
         $data = $request->validate(['role' => ['required', 'string', 'max:128']]);
-        DB::transaction(fn () => $this->unusedRole($data['role'], $setup)->delete());
 
-        return response()->json(['name' => $data['role']]);
+        return DB::transaction(function () use ($data, $setup) {
+            $this->unusedRole($data['role'], $setup)->delete();
+
+            return response()->json([
+                'name' => $data['role'],
+                'nameStillExists' => in_array($data['role'], $setup->localRoles(), true),
+            ]);
+        });
     }
 
     private function unusedRole(string $name, RoleSetup $setup): Role
@@ -167,7 +179,7 @@ final class RoleSetupController
     private function assertUnprotectedRole(string $name): void
     {
         if (app(RoleRules::class)->isProtected($name)) {
-            throw ValidationException::withMessages(['name' => 'Choose a name that is not reserved for privileged roles.']);
+            throw ValidationException::withMessages(['name' => 'This role is configured to be managed in the host application.']);
         }
     }
 

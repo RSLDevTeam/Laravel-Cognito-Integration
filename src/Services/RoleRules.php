@@ -36,7 +36,7 @@ final class RoleRules
 
     public function protectedRoles(): array
     {
-        return array_values(array_unique(array_merge(['admin', 'super_admin', 'administrator'], $this->settings->get('roles.preserve', []))));
+        return array_values(array_unique($this->settings->get('roles.preserve', [])));
     }
 
     public function isProtected(string $role): bool
@@ -73,7 +73,7 @@ final class RoleRules
                 if (! is_string($role) || $role === '') {
                     throw new CognitoException('invalid_role_mapping');
                 }
-                // Privileged roles can be preserved, never granted from a remote claim.
+                // Roles preserved by the host application are managed locally.
                 if (! $this->isProtected($role)) {
                     $desired[] = $role;
                 }

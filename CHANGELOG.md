@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — local roles and Cognito role mapping
+
+- List existing Laravel roles once by name, including roles shared by multiple guards. Roles belonging only to other guards appear as unavailable for mapping.
+- Use the host application's role-preservation list to determine which roles are managed locally. The package no longer reserves role names by default.
+- Preserve saved mappings while creating, renaming, or deleting unrelated local roles.
+
 ## 0.2.0-rc.10 — automatic configuration review and .env settings
 
 - Prompt for connection configuration automatically after installation and package upgrades; redirect authorized settings administrators to the review form and show a notice on other HTML pages.

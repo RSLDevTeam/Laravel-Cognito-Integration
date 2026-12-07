@@ -9,7 +9,7 @@ Removed unused controller parameters, an unused view-loop variable, a redundant 
 Reviewed authentication, token verification/JWKS, redirects, session/recent-authentication checks, role provisioning, installer authority, settings/secret storage, outbound administration/sync, password and migration endpoints, and release workflow inputs. The changes address:
 
 - Role setup requires the host administrator gate by default. Guest setup requires both the local environment and an explicit opt-in. Legacy installer links and session grants have no effect.
-- Privileged role grants through environment/configuration mappings: all mapping sources now share case-insensitive built-in protection for `admin`, `super_admin`, `administrator` and configured preserved roles, including when the configured preserve list is empty.
+- Role mapping honors the host application’s case-insensitive preservation list across configuration and website mappings. Tests also cover mapping administrator-named roles with the default empty list.
 - Blocked-role checks using a custom role claim: checks cover both the standard and configured claims.
 - Reuse of recent-authentication proof from a different pool: sensitive password access now also checks the issuer.
 - Settings validation/credential handling: shared redirect validation rejects encoded external destinations; client secrets are removed from JSON, form and query input before old input can be flashed; corrupt encrypted settings fail closed.

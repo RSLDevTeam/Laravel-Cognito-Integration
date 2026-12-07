@@ -173,7 +173,7 @@
                 <legend>Cognito role mapping</legend>
                 <p>Enter the exact Cognito role value, then choose which existing local roles it should grant.</p>
                 @if ($rolesReady)
-                    <details class="create-role" id="create-local-role" data-url="{{ route(config('cognito.routes.name_prefix').'role-setup.roles') }}">
+                    <details class="create-role" id="create-local-role" data-url="{{ route(config('cognito.routes.name_prefix').'role-setup.roles') }}" data-app-name="{{ config('app.name') }}">
                         <summary>Manage roles in {{ config('app.name') }}</summary>
                         <div>
                             <label for="new-role-name">Role name in {{ config('app.name') }}</label>
@@ -255,7 +255,7 @@
     const update = () => {
         [...rows.children].forEach(showMappingSummary);
         empty.hidden = rows.children.length !== 0;
-        noLocalRoles.hidden = localOptions.options.length > 1;
+        noLocalRoles.hidden = [...localOptions.options].some(option => option.value && !option.disabled);
         add.disabled = !noLocalRoles.hidden || rows.children.length >= 100;
     };
     const addRole = (picker, value) => {
@@ -390,18 +390,33 @@
         const list = document.getElementById('local-role-list');
         const roleTemplate = document.getElementById('local-role-template');
         const options = () => [localOptions, ...rows.querySelectorAll('[data-role-select]')];
+        const findLocalRole = name => [...list.children].find(row => row.dataset.localRole === name);
+        const findOption = (select, name) => [...select.options].find(option => option.value === name);
+        const setMappingOption = (select, name, mappable) => {
+            const option = findOption(select, name) ?? select.appendChild(new Option(name, name));
+            option.textContent = mappable ? name : name + ' (local only)';
+            option.disabled = !mappable;
+        };
         const setRoleName = (row, name) => {
             row.dataset.localRole = name;
             row.querySelector('[data-role-label]').textContent = name;
             row.querySelector('[data-local-name]').value = name;
             row.querySelector('[data-role-menu-toggle]').setAttribute('aria-label', 'Actions for ' + name);
         };
-        const showRole = (name) => {
+        const showRole = (name, mappable) => {
             const row = roleTemplate.content.firstElementChild.cloneNode(true);
             setRoleName(row, name);
+            if (!mappable) {
+                row.dataset.localOnly = '';
+                const menu = row.querySelector('.local-role-menu');
+                const label = document.createElement('span');
+                label.textContent = 'Managed in ' + createRole.dataset.appName;
+                menu.replaceWith(label);
+                row.querySelector('[data-role-edit]').remove();
+            }
             list.append(row);
         };
-        [...localOptions.options].filter(option => option.value).forEach(option => showRole(option.value));
+        [...localOptions.options].filter(option => option.value).forEach(option => showRole(option.value, !option.disabled));
         const requestRole = async (method, payload) => {
             const form = document.getElementById('cognito-settings');
             const response = await fetch(createRole.dataset.url, {
@@ -417,7 +432,7 @@
             if (!response.ok) {
                 throw new Error(result.errors?.name?.[0] ?? result.errors?.role?.[0] ?? 'Could not change the role. Refresh setup and try again.');
             }
-            return result.name;
+            return result;
         };
         const submitRole = async () => {
             const name = input.value.trim();
@@ -425,13 +440,15 @@
             button.disabled = true;
             status.textContent = '';
             try {
-                const saved = await requestRole('POST', { name });
-                if (![...localOptions.options].some(option => option.value === saved)) {
-                    options().forEach(select => select.add(new Option(saved, saved)));
-                    showRole(saved);
+                const { name: saved, mappable } = await requestRole('POST', { name });
+                const existing = findLocalRole(saved);
+                if (!existing || (mappable && existing.hasAttribute('data-local-only'))) {
+                    options().forEach(select => setMappingOption(select, saved, mappable));
+                    existing?.remove();
+                    showRole(saved, mappable);
                 }
                 input.value = '';
-                status.textContent = 'Role available: ' + saved;
+                status.textContent = 'Local role saved: ' + saved;
                 update();
                 input.focus();
             } catch (error) {
@@ -489,12 +506,17 @@
             controls.forEach(element => element.disabled = true);
             status.textContent = '';
             try {
-                const saved = await requestRole(deleting ? 'DELETE' : 'PATCH', deleting ? { role } : { role, name });
+                const { name: saved, nameStillExists } = await requestRole(deleting ? 'DELETE' : 'PATCH', deleting ? { role } : { role, name });
+                const replaced = deleting ? null : findLocalRole(saved);
                 options().forEach(select => {
-                    const option = [...select.options].find(item => item.value === role);
-                    if (!option) return;
-                    if (deleting) option.remove();
-                    else option.value = option.textContent = saved;
+                    const option = findOption(select, role);
+                    if (deleting) {
+                        option?.remove();
+                    } else if (option) {
+                        if (replaced?.hasAttribute('data-local-only')) findOption(select, saved)?.remove();
+                        option.value = option.textContent = saved;
+                    }
+                    if (nameStillExists && !findOption(select, role)) setMappingOption(select, role, false);
                 });
                 for (const tag of rows.querySelectorAll('.selected-role')) {
                     const value = tag.querySelector('input');
@@ -513,10 +535,12 @@
                     row.remove();
                     input.focus();
                 } else {
+                    if (replaced?.hasAttribute('data-local-only')) replaced.remove();
                     setRoleName(row, saved);
                     editor.hidden = true;
                     toggle.focus();
                 }
+                if (nameStillExists && !findLocalRole(role)) showRole(role, false);
                 status.textContent = deleting ? 'Role deleted: ' + role : 'Role renamed: ' + saved;
                 update();
             } catch (error) {

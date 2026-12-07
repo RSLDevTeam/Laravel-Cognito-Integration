@@ -54,6 +54,7 @@ final class PackageFeaturesTest extends TestCase
             'cognito.migration.secret' => str_repeat('migration-secret-', 3),
             'cognito.roles.map' => ['writer' => 'editor', 'manager' => 'admin'],
             'cognito.roles.enabled' => true,
+            'cognito.roles.preserve' => ['ADMIN'],
         ]);
     }
 

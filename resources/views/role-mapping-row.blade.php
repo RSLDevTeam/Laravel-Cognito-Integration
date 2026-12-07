@@ -24,6 +24,9 @@
                 @foreach ($roles as $role)
                     <option value="{{ $role }}" @disabled(in_array($role, (array) $targets, true))>{{ $role }}</option>
                 @endforeach
+                @foreach ($localOnlyRoles as $role)
+                    <option value="{{ $role }}" disabled>{{ $role }} (local only)</option>
+                @endforeach
             </select>
             <div class="selected-roles" data-selected-roles="mappings[{{ $index }}][targets][]" aria-live="polite">
                 @foreach ($roles as $role)

@@ -110,14 +110,19 @@ final class RoleSetup
         $files->replace($this->path(), json_encode($document, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT), 0600);
     }
 
-    public function localRoles(): array
+    public function localRoles(?string $guard = null): array
     {
         $model = config('permission.models.role');
         if (! is_string($model) || ! $this->rolesReady()) {
             return [];
         }
 
-        return $model::where('guard_name', config('cognito.guard'))->orderBy('name')->pluck('name')->all();
+        $query = $model::query()->orderBy('name');
+        if ($guard !== null) {
+            $query->where('guard_name', $guard);
+        }
+
+        return $query->pluck('name')->uniqueStrict()->values()->all();
     }
 
     public function rolesReady(): bool
@@ -127,7 +132,14 @@ final class RoleSetup
 
     public function mappableRoles(): array
     {
-        return array_values(array_filter($this->localRoles(), fn (string $name) => ! app(RoleRules::class)->isProtected($name)));
+        $guard = config('cognito.guard');
+        if (! is_string($guard)) {
+            return [];
+        }
+
+        $rules = app(RoleRules::class);
+
+        return array_values(array_filter($this->localRoles($guard), fn (string $name) => ! $rules->isProtected($name)));
     }
 
     public function protectedRoles(): array

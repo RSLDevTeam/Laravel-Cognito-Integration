@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — return to the app after role setup
+## Unreleased — land on home after saving role setup
+
+- Show the app home page immediately after saving role setup when Cognito connection settings are awaiting review. The home page still displays the review notice.
+- Return to the app home page after successfully saving Cognito connection settings.
+
+## 0.1.6 — return to the app after role setup
 
 - Return to the host application's home page after saving Cognito role setup. Validation errors return to the setup form.
 

@@ -154,7 +154,9 @@ final class RoleSetupScreenTest extends TestCase
         Role::create(['name' => 'administrator', 'guard_name' => 'web']);
         $this->get('/cognito/role-setup')->assertOk()
             ->assertSee('<option value="administrator" >administrator</option>', false);
-        $this->post('/cognito/role-setup', ['mappings' => [['source' => 'power', 'targets' => ['administrator']]]])->assertRedirect();
+        $this->from('/cognito/role-setup')
+            ->post('/cognito/role-setup', ['mappings' => [['source' => 'power', 'targets' => ['administrator']]]])
+            ->assertRedirect('/')->assertSessionHas('status');
         $this->assertSame(['power' => ['administrator']], (new RoleSetup)->saved()['map']);
         $this->assertTrue(app(Settings::class)->get('roles.enabled'));
         $this->assertFalse(app(RoleSetup::class)->pending());
@@ -202,10 +204,10 @@ final class RoleSetupScreenTest extends TestCase
     {
         $this->administrator();
         app(RoleSetup::class)->save(['student' => ['learner']]);
-        $this->post('/cognito/role-setup', ['mappings_present' => '1', 'sync' => [
+        $this->from('/cognito/role-setup')->post('/cognito/role-setup', ['mappings_present' => '1', 'sync' => [
             'enabled' => '1', 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST',
             'roles' => '1', 'role_attribute' => 'custom:user_role',
-        ]])->assertRedirect()->assertSessionHasErrors('mappings');
+        ]])->assertRedirect('/cognito/role-setup')->assertSessionHasErrors('mappings');
         $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', []);
         $this->assertSame(['student' => ['learner']], app(RoleSetup::class)->saved()['map']);
     }

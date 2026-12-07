@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased — local roles and Cognito role mapping
+## Unreleased — return to the app after role setup
+
+- Return to the host application's home page after saving Cognito role setup. Validation errors return to the setup form.
+
+## 0.1.5 — local roles and Cognito role mapping
 
 - List existing Laravel roles once by name, including roles shared by multiple guards. Roles belonging only to other guards appear as unavailable for mapping.
 - Use the host application's role-preservation list to determine which roles are managed locally. The package no longer reserves role names by default.

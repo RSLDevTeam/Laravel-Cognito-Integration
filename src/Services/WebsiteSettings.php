@@ -93,10 +93,14 @@ final class WebsiteSettings
 
     public static function canManage(Request $request): bool
     {
+        $user = $request->user(config('cognito.guard'));
+        $setup = app(RoleSetup::class);
+        if ($setup->highestRole() !== null && ! $setup->canManage($user)) {
+            return false;
+        }
         if (RoleSetup::allowsGuestSetup()) {
             return true;
         }
-        $user = $request->user(config('cognito.guard'));
 
         return $user && Gate::forUser($user)->allows('cognito-manage-settings');
     }

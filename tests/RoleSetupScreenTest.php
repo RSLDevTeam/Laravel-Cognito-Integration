@@ -2,11 +2,11 @@
 
 namespace RSL\LaravelCognito\Tests;
 
+use Illuminate\Http\Client\ResponseSequence;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use RSL\LaravelCognito\CognitoServiceProvider;
-use RSL\LaravelCognito\Data\VerifiedIdentity;
-use RSL\LaravelCognito\Services\RoleRules;
 use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\Settings;
 use Spatie\Permission\Models\Role;
@@ -148,22 +148,81 @@ final class RoleSetupScreenTest extends TestCase
         $this->assertSame(3, Role::count());
     }
 
-    public function test_saved_mapping_is_persistent_and_used_by_role_rules_on_future_signins(): void
+    public function test_saved_mapping_persists_spatie_roles_on_first_and_returning_cognito_signins(): void
     {
-        $user = $this->administrator();
-        Role::create(['name' => 'administrator', 'guard_name' => 'web']);
+        $admin = $this->administrator();
+        config(['cognito.provisioning.create_users' => true]);
+        (require __DIR__.'/../database/migrations/2026_12_01_000001_create_cognito_identities.php')->up();
+        foreach (['administrator', 'teacher', 'local-only', 'new-member'] as $role) {
+            Role::create(['name' => $role, 'guard_name' => 'web']);
+        }
         $this->get('/cognito/role-setup')->assertOk()
             ->assertSee('<option value="administrator" >administrator</option>', false);
         $this->from('/cognito/role-setup')
-            ->post('/cognito/role-setup', ['mappings' => [['source' => 'power', 'targets' => ['administrator']]]])
+            ->post('/cognito/role-setup', ['role_claim' => 'custom:app_roles', 'default_role' => 'new-member', 'mappings' => [
+                ['source' => 'instructor', 'targets' => ['teacher']],
+                ['source' => 'administrator', 'targets' => ['administrator']],
+            ]])
             ->assertRedirect('/')->assertSessionHas('status');
-        $this->assertSame(['power' => ['administrator']], (new RoleSetup)->saved()['map']);
+        $this->assertSame(['instructor' => ['teacher'], 'administrator' => ['administrator']], (new RoleSetup)->saved()['map']);
         $this->assertTrue(app(Settings::class)->get('roles.enabled'));
         $this->assertFalse(app(RoleSetup::class)->pending());
-        $this->assertFalse($user->hasRole('administrator'));
-        $identity = new VerifiedIdentity(['iss' => 'https://issuer.example', 'sub' => 'subject', 'custom:user_role' => 'power']);
-        app(RoleRules::class)->apply($user, $identity);
-        $this->assertTrue($user->fresh()->hasRole('administrator'));
+        $this->assertSame([], $admin->fresh()->getRoleNames()->all());
+
+        $this->fakeKeys();
+        $tokens = Http::fakeSequence('https://test.auth.*');
+        $this->cognitoSignIn($tokens, 'instructor, administrator');
+        $user = FeatureUser::where('email', $this->claims()['email'])->sole();
+        $this->assertAuthenticatedAs($user);
+        $this->assertEqualsCanonicalizing(['teacher', 'administrator'], $user->getRoleNames()->all());
+        $user->assignRole('local-only');
+
+        $this->cognitoSignIn($tokens, 'administrator');
+        $this->assertAuthenticatedAs($user);
+        $this->assertEqualsCanonicalizing(['administrator', 'local-only'], $user->fresh()->getRoleNames()->all());
+
+        $this->cognitoSignIn($tokens, 'unmapped');
+        $this->assertEqualsCanonicalizing(['new-member', 'local-only'], $user->fresh()->getRoleNames()->all());
+
+        Role::findByName('teacher', 'web')->delete();
+        $this->cognitoSignIn($tokens, 'instructor');
+        $this->assertEqualsCanonicalizing(['new-member', 'local-only'], $user->fresh()->getRoleNames()->all());
+
+        $this->cognitoSignIn($tokens, 'instructor, administrator');
+        $this->assertEqualsCanonicalizing(['administrator', 'local-only'], $user->fresh()->getRoleNames()->all());
+
+        $this->cognitoSignIn($tokens, '');
+        $this->assertSame(['local-only'], $user->fresh()->getRoleNames()->all());
+    }
+
+    private function cognitoSignIn(ResponseSequence $tokens, string $roles): void
+    {
+        auth()->guard('web')->logout();
+        $response = $this->get('/cognito/login')->assertRedirect();
+        parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
+        $this->withCookie(config('session.cookie'), session()->getId());
+        $tokens->push(['id_token' => $this->signed([
+            'nonce' => $query['nonce'], 'custom:app_roles' => $roles, 'custom:user_role' => 'instructor',
+        ])]);
+        $this->get('/cognito/callback?'.http_build_query(['code' => 'code', 'state' => $query['state']]))->assertRedirect('/');
+    }
+
+    public function test_role_claim_override_can_be_saved_retained_and_cleared(): void
+    {
+        $this->administrator();
+        config(['cognito.roles.claim' => 'custom:configured_roles']);
+        $endpoint = '/cognito/role-setup';
+        $this->post($endpoint, ['mappings' => []])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('custom:configured_roles', app(Settings::class)->get('roles.claim'));
+
+        $this->post($endpoint, ['mappings' => [], 'role_claim' => 'custom:app_roles'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($endpoint)->assertViewHas('roleClaim', 'custom:app_roles');
+        $this->post($endpoint, ['mappings' => []])->assertRedirect()->assertSessionHasNoErrors();
+        $this->postJson($endpoint, ['mappings' => [], 'role_claim' => 'email'])->assertUnprocessable()->assertJsonValidationErrors('role_claim');
+        $this->assertSame('custom:app_roles', app(Settings::class)->get('roles.claim'));
+
+        $this->post($endpoint, ['mappings' => [], 'role_claim' => ''])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('custom:configured_roles', app(Settings::class)->get('roles.claim'));
     }
 
     public function test_mapping_rejects_missing_wrong_guard_and_app_preserved_roles(): void
@@ -174,8 +233,80 @@ final class RoleSetupScreenTest extends TestCase
         Role::create(['name' => 'editor', 'guard_name' => 'api']);
         foreach (['missing', 'administrator', 'editor'] as $role) {
             $this->postJson('/cognito/role-setup', ['mappings' => [['source' => 'student', 'targets' => [$role]]]])->assertUnprocessable();
+            $this->postJson('/cognito/role-setup', ['mappings' => [], 'default_role' => $role])->assertUnprocessable()->assertJsonValidationErrors('default_role');
         }
         $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
+    }
+
+    public function test_default_role_can_be_saved_without_mappings_and_must_be_cleared_before_deletion(): void
+    {
+        $this->administrator();
+        Role::create(['name' => 'new-member', 'guard_name' => 'web']);
+        $endpoint = '/cognito/role-setup';
+        $this->post($endpoint, ['mappings' => [], 'default_role' => 'new-member'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertTrue(app(Settings::class)->get('roles.enabled'));
+        $this->get($endpoint)->assertViewHas('defaultRole', 'new-member');
+        $this->deleteJson($endpoint.'/roles', ['role' => 'new-member'])->assertUnprocessable()->assertJsonValidationErrors('role');
+
+        $this->post($endpoint, ['mappings' => [], 'default_role' => ''])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertFalse(app(Settings::class)->get('roles.enabled'));
+        $this->deleteJson($endpoint.'/roles', ['role' => 'new-member'])->assertOk();
+    }
+
+    public function test_highest_role_locks_setup_even_when_local_guest_setup_is_enabled(): void
+    {
+        $admin = $this->administrator();
+        Gate::define('cognito-manage-settings', fn () => true);
+        $highest = Role::create(['name' => 'super admin', 'guard_name' => 'web']);
+        Role::create(['name' => 'teacher', 'guard_name' => 'web']);
+        $endpoint = '/cognito/role-setup';
+        $this->get($endpoint)->assertOk()->assertSee('Highest role for setup access')->assertSee('Default local role');
+        $this->postJson($endpoint, ['mappings' => [], 'highest_role' => 'super admin'])
+            ->assertUnprocessable()->assertJsonValidationErrors('highest_role');
+        $admin->assignRole($highest);
+
+        foreach ([['default_role' => 'super admin'], ['mappings' => [['source' => 'admin', 'targets' => ['super admin']]]]] as $choices) {
+            $this->postJson($endpoint, $choices + ['mappings' => [], 'highest_role' => 'super admin'])
+                ->assertUnprocessable()->assertJsonValidationErrors('highest_role');
+        }
+        $this->post($endpoint, ['mappings' => [], 'highest_role' => 'super admin', 'default_role' => 'teacher'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($endpoint)->assertViewHas('highestRole', 'super admin')->assertViewHas('roles', ['teacher']);
+        $this->postJson($endpoint, ['mappings' => [], 'highest_role' => ''])->assertUnprocessable()->assertJsonValidationErrors('highest_role');
+
+        $other = FeatureUser::create(['name' => 'Other admin', 'email' => 'other@example.test', 'password' => 'password']);
+        Gate::define('cognito-manage-role-setup', fn ($user) => $user->id === $other->id);
+        $this->get($endpoint)->assertOk();
+        $this->actingAs($other);
+        $this->get($endpoint)->assertForbidden();
+        $this->get('/cognito/settings')->assertForbidden();
+        $this->postJson($endpoint.'/roles', ['name' => 'Extra'])->assertForbidden();
+        $this->postJson('/cognito/settings/roles', ['default_role' => 'teacher'])->assertForbidden();
+
+        auth()->guard('web')->logout();
+        $this->app->instance('env', 'local');
+        config(['cognito.setup.public_access' => true]);
+        $this->get('/cognito/setup')->assertForbidden();
+        $this->get($endpoint)->assertForbidden();
+        $this->get('/cognito/settings')->assertForbidden();
+    }
+
+    public function test_website_settings_can_save_both_role_choices_without_replacing_configured_mappings(): void
+    {
+        $admin = $this->administrator();
+        Gate::define('cognito-manage-settings', fn () => true);
+        $admin->assignRole(Role::create(['name' => 'owner', 'guard_name' => 'web']));
+        Role::create(['name' => 'member', 'guard_name' => 'web']);
+        config(['cognito.roles.map' => ['instructor' => ['teacher']], 'cognito.roles.create_mapped' => true]);
+        $settings = app(Settings::class);
+
+        $this->get('/cognito/settings')->assertOk()->assertSee('Default local role')->assertSee('Highest role for setup access');
+        $this->from('/cognito/settings')->post('/cognito/settings/roles', ['default_role' => 'member', 'highest_role' => 'owner'])
+            ->assertRedirect('/cognito/settings')->assertSessionHasNoErrors();
+        $this->assertSame(['instructor' => ['teacher']], $settings->get('roles.map'));
+        $this->assertTrue($settings->get('roles.create_mapped'));
+        $this->assertSame('member', $settings->get('roles.default'));
+        $this->assertTrue(app(RoleSetup::class)->pending());
+        $this->get('/cognito/role-setup')->assertViewHas('highestRole', 'owner')->assertViewHas('defaultRole', 'member');
     }
 
     public function test_role_save_lands_on_home_even_when_connection_review_is_pending(): void

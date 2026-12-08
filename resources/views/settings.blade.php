@@ -13,11 +13,23 @@
         <p class="notice" role="status">Cognito setup needs your review after installation or an upgrade. Check the existing values and save to confirm this version. Settings are saved in your application's .env file.</p>
     @endif
     <p>Manage the connection and sign-in behavior for {{ config('app.name', 'your application') }}.</p>
-    <p><a href="{{ route(config('cognito.routes.name_prefix').'role-setup') }}">Manage role mapping, user sync and AWS credentials</a></p>
+    @if($roleChoices !== null)
+        <p><a href="{{ route(config('cognito.routes.name_prefix').'role-setup') }}">Manage role mapping, user sync and AWS credentials</a></p>
+    @endif
     <p>Advanced application bindings, route registration and infrastructure options remain in your application's configuration.</p>
     @if(session('status'))<p class="notice" role="status">{{ session('status') }}</p>@endif
     @if($errors->any())
         <div role="alert"><p>Settings were not saved:</p><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
+    @endif
+    @if($roleChoices !== null)
+        <form method="post" action="{{ route(config('cognito.routes.name_prefix').'settings.roles') }}">
+            @csrf
+            <fieldset>
+                <legend>Roles and setup access</legend>
+                @include('cognito::role-choices', $roleChoices)
+                <button type="submit">Save role settings</button>
+            </fieldset>
+        </form>
     @endif
     <form method="post" action="{{ route(config('cognito.routes.name_prefix').'settings.update') }}">
         @csrf

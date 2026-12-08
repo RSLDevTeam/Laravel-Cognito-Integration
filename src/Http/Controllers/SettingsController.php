@@ -4,7 +4,9 @@ namespace RSL\LaravelCognito\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\WebsiteSettings;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 final class SettingsController
 {
@@ -13,15 +15,21 @@ final class SettingsController
         abort_unless(WebsiteSettings::canManage($request), 403);
     }
 
-    public function show(Request $request, WebsiteSettings $settings): mixed
+    public function show(Request $request, WebsiteSettings $settings, RoleSetup $roles): mixed
     {
         $this->authorize($request);
 
-        return response()->view('cognito::settings', ['fields' => $settings->fields(), 'values' => $settings->values(), 'pending' => $settings->pending()])
+        $user = $request->user(config('cognito.guard'));
+        $canManageRoles = $roles->supportsBrowserRoles() && $roles->canManage($user);
+
+        return response()->view('cognito::settings', [
+            'fields' => $settings->fields(), 'values' => $settings->values(), 'pending' => $settings->pending(),
+            'roleChoices' => $canManageRoles ? $roles->choices($user) : null,
+        ])
             ->withHeaders(['Cache-Control' => 'private, no-store', 'Referrer-Policy' => 'no-referrer']);
     }
 
-    public function update(Request $request, WebsiteSettings $settings): mixed
+    public function update(Request $request, WebsiteSettings $settings, RoleSetup $roles): mixed
     {
         $this->authorize($request);
         // Never flash credentials, even on validation failures in unrelated fields.
@@ -33,7 +41,10 @@ final class SettingsController
             if (($secret !== null && ! is_string($secret)) || ! in_array($clear, [true, false, 0, 1, '0', '1'], true)) {
                 throw ValidationException::withMessages(['client_secret' => 'Enter a valid client secret option.']);
             }
-            $settings->save($request->only(array_keys($settings->fields())), $secret, (bool) $clear);
+            $roles->synchronized(function () use ($request, $settings, $secret, $clear): void {
+                $this->authorize($request);
+                $settings->save($request->only(array_keys($settings->fields())), $secret, (bool) $clear);
+            });
         } catch (ValidationException $exception) {
             return redirect()->route(config('cognito.routes.name_prefix').'settings')
                 ->withErrors($exception->errors())->withInput(array_filter(
@@ -42,6 +53,8 @@ final class SettingsController
                     ARRAY_FILTER_USE_BOTH
                 ))
                 ->withHeaders(['Cache-Control' => 'private, no-store']);
+        } catch (HttpExceptionInterface $exception) {
+            throw $exception;
         } catch (\Throwable) {
             // File/parser exceptions can contain environment values. Never expose them.
             return redirect()->route(config('cognito.routes.name_prefix').'settings')

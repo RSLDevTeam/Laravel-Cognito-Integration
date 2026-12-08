@@ -10,10 +10,21 @@ use Illuminate\Support\Str;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Data\VerifiedIdentity;
 use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\RoleRules;
+use RSL\LaravelCognito\Services\SyncContext;
 
 final class EloquentUserResolver implements UserResolver
 {
+    public function __construct(private RoleRules $roles, private SyncContext $sync) {}
+
     public function resolve(VerifiedIdentity $identity): Authenticatable
+    {
+        $this->roles->assertAllowed($identity);
+
+        return $this->sync->inbound(fn () => $this->provision($identity));
+    }
+
+    private function provision(VerifiedIdentity $identity): User
     {
         // This application's schema requires email. Core authentication does not.
         if ($identity->email === null || ! filter_var($identity->email, FILTER_VALIDATE_EMAIL)) {
@@ -32,6 +43,7 @@ final class EloquentUserResolver implements UserResolver
                     }
                     $this->profile($user, $identity);
                     $user->save();
+                    $this->roles->apply($user, $identity);
 
                     return $user;
                 }
@@ -43,6 +55,7 @@ final class EloquentUserResolver implements UserResolver
                 $this->profile($user, $identity);
                 $user->save();
                 DB::table('cognito_identities')->insert(['issuer' => $identity->issuer, 'subject' => $identity->subject, 'user_id' => $user->id, 'created_at' => now(), 'updated_at' => now()]);
+                $this->roles->apply($user, $identity);
 
                 return $user;
             }, 3);
@@ -51,16 +64,21 @@ final class EloquentUserResolver implements UserResolver
             if (! in_array((string) $exception->getCode(), ['23000', '23505'], true)) {
                 throw new CognitoException('local_database_failure');
             }
-            $link = DB::table('cognito_identities')->where('issuer', $identity->issuer)->where('subject', $identity->subject)->first();
-            if ($link) {
-                $query = User::includingDeleted();
-                $query->whereKey($link->user_id);
-                $user = $query->first();
-                if ($user && ! $user->trashed() && ! $user->disabled && strcasecmp($user->email, $identity->email) === 0) {
-                    return $user;
+
+            return DB::transaction(function () use ($identity) {
+                $link = DB::table('cognito_identities')->where('issuer', $identity->issuer)->where('subject', $identity->subject)->first();
+                if ($link) {
+                    $query = User::includingDeleted();
+                    $query->lockForUpdate();
+                    $user = $query->whereKey($link->user_id)->first();
+                    if ($user && ! $user->trashed() && ! $user->disabled && strcasecmp($user->email, $identity->email) === 0) {
+                        $this->roles->apply($user, $identity);
+
+                        return $user;
+                    }
                 }
-            }
-            throw new CognitoException('account_link_or_email_conflict');
+                throw new CognitoException('account_link_or_email_conflict');
+            }, 3);
         }
     }
 

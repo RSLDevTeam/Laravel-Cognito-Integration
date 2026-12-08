@@ -4,8 +4,6 @@ namespace RSL\LaravelCognito\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
-use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
 use RSL\LaravelCognito\Services\RoleSetup;
 
 final class RoleSetupAccess
@@ -14,14 +12,14 @@ final class RoleSetupAccess
 
     public function handle(Request $request, Closure $next): mixed
     {
-        if (! RoleSetup::allowsGuestSetup()) {
-            $user = $request->user(config('cognito.guard'));
-            abort_unless($user && Gate::forUser($user)->allows('cognito-manage-role-setup'), 403);
-        }
-        abort_unless(config('cognito.roles.adapter') === SpatieRoleAdapter::class && ! config('permission.teams'), 422, 'This setup screen requires standard Spatie roles without teams.');
-
+        abort_unless($this->setup->canManage($request->user(config('cognito.guard'))), 403);
+        abort_unless($this->setup->supportsBrowserRoles(), 422, 'This setup screen requires standard Spatie roles without teams.');
         $response = in_array($request->method(), ['POST', 'PATCH', 'DELETE'], true)
-            ? $this->setup->synchronized(fn () => $next($request))
+            ? $this->setup->synchronized(function () use ($request, $next) {
+                abort_unless($this->setup->canManage($request->user(config('cognito.guard'))), 403);
+
+                return $next($request);
+            })
             : $next($request);
 
         $response->headers->set('Cache-Control', 'no-store');

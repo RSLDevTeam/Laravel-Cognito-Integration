@@ -171,7 +171,12 @@
             </div>
             <fieldset>
                 <legend>Cognito role mapping</legend>
-                <p>Enter the exact Cognito role value, then choose which existing local roles it should grant.</p>
+                <p><label for="role-claim">Cognito role attribute at sign-in</label><br>
+                    <input id="role-claim" name="role_claim" value="{{ $roleClaim }}" placeholder="{{ $configuredRoleClaim }}" maxlength="128" aria-describedby="role-claim-help">
+                </p>
+                <p id="role-claim-help">Enter the custom attribute from the Cognito ID token, such as <code>custom:user_role</code>. Leave blank to use the app setting (<code>{{ $configuredRoleClaim }}</code>).</p>
+                <p>Enter the exact Cognito role value and choose the existing local roles to assign. This app saves the assignments when the user signs in.</p>
+                @include('cognito::role-choices')
                 @if ($rolesReady)
                     <details class="create-role" id="create-local-role" data-url="{{ route(config('cognito.routes.name_prefix').'role-setup.roles') }}" data-app-name="{{ config('app.name') }}">
                         <summary>Manage roles in {{ config('app.name') }}</summary>
@@ -389,7 +394,7 @@
         const status = document.getElementById('create-role-status');
         const list = document.getElementById('local-role-list');
         const roleTemplate = document.getElementById('local-role-template');
-        const options = () => [localOptions, ...rows.querySelectorAll('[data-role-select]')];
+        const options = () => [localOptions, document.getElementById('default-role'), ...rows.querySelectorAll('[data-role-select]')];
         const findLocalRole = name => [...list.children].find(row => row.dataset.localRole === name);
         const findOption = (select, name) => [...select.options].find(option => option.value === name);
         const setMappingOption = (select, name, mappable) => {

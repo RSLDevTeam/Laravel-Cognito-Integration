@@ -31,6 +31,14 @@ final class SpatieRoleAdapter implements RoleAdapter
         return $user->roles()->where('guard_name', $this->settings->get('guard'))->pluck('name')->all();
     }
 
+    /** @return list<string> */
+    public function existingRoles(array $roles): array
+    {
+        $model = config('permission.models.role');
+
+        return $model::query()->where('guard_name', $this->settings->get('guard'))->whereIn('name', $roles)->pluck('name')->all();
+    }
+
     public function replace(Authenticatable $user, array $roles): void
     {
         $this->check($user);

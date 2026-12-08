@@ -5,8 +5,6 @@ namespace RSL\LaravelCognito\Http\Middleware;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Support\Facades\Gate;
-use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
 use RSL\LaravelCognito\Http\Controllers\AuthenticationController;
 use RSL\LaravelCognito\Http\Controllers\InstallerSetupController;
 use RSL\LaravelCognito\Http\Controllers\PasswordController;
@@ -48,11 +46,9 @@ final class ProtectWebRoutes
         if (! $response instanceof Response || ! $response->isSuccessful() || ! str_contains($response->headers->get('Content-Type', ''), 'text/html')) {
             return $response;
         }
-        $administrator = false;
-        if (config('cognito.roles.adapter') === SpatieRoleAdapter::class && ! config('permission.teams') && Gate::has('cognito-manage-role-setup')) {
-            $user = $request->user($this->settings->get('guard'));
-            $administrator = $user && Gate::forUser($user)->allows('cognito-manage-role-setup') && app(RoleSetup::class)->pending();
-        }
+        $setup = app(RoleSetup::class);
+        $administrator = $setup->supportsBrowserRoles() && $setup->pending()
+            && $setup->canManage($request->user($this->settings->get('guard')), allowGuest: false);
         $connectionPending = app(WebsiteSettings::class)->pending();
         if ($administrator || $connectionPending) {
             $content = $response->getContent();
@@ -80,7 +76,7 @@ final class ProtectWebRoutes
             return true;
         }
         // Exempt only endpoints that enforce their own administrator gate.
-        if (in_array($action, [RoleSetupController::class.'@show', RoleSetupController::class.'@save', RoleSetupController::class.'@initialize', RoleSetupController::class.'@createRole', RoleSetupController::class.'@renameRole', RoleSetupController::class.'@deleteRole'], true)
+        if (in_array($action, [RoleSetupController::class.'@show', RoleSetupController::class.'@save', RoleSetupController::class.'@saveChoices', RoleSetupController::class.'@initialize', RoleSetupController::class.'@createRole', RoleSetupController::class.'@renameRole', RoleSetupController::class.'@deleteRole'], true)
             && in_array(RoleSetupAccess::class, $route->gatherMiddleware(), true)) {
             return true;
         }

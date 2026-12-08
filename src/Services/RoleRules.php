@@ -3,6 +3,7 @@
 namespace RSL\LaravelCognito\Services;
 
 use Illuminate\Contracts\Auth\Authenticatable;
+use RSL\LaravelCognito\Auth\SpatieRoleAdapter;
 use RSL\LaravelCognito\Contracts\RoleAdapter;
 use RSL\LaravelCognito\Data\VerifiedIdentity;
 use RSL\LaravelCognito\Exceptions\CognitoException;
@@ -36,7 +37,13 @@ final class RoleRules
 
     public function protectedRoles(): array
     {
-        return array_values(array_unique($this->settings->get('roles.preserve', [])));
+        $roles = $this->settings->get('roles.preserve', []);
+        $highest = app(RoleSetup::class)->highestRole();
+        if ($highest !== null && $this->settings->get('roles.adapter') === SpatieRoleAdapter::class) {
+            $roles[] = $highest;
+        }
+
+        return array_values(array_unique($roles));
     }
 
     public function isProtected(string $role): bool
@@ -62,23 +69,35 @@ final class RoleRules
         }
         $adapter = $this->adapter();
         $map = $this->settings->get('roles.map', []);
-        $managed = [];
+        $default = $this->settings->get('roles.default');
+        $hasDefault = $adapter instanceof SpatieRoleAdapter && is_string($default) && $default !== '' && ! $this->isProtected($default);
+        $managed = $hasDefault ? [$default] : [];
         foreach ($map as $roles) {
             $managed = array_merge($managed, (array) $roles);
         }
         $current = $adapter->roles($user);
         $desired = array_values(array_filter($current, fn ($role) => ! in_array($role, $managed, true) || $this->isProtected($role)));
-        foreach ($this->values($identity->claim($this->settings->get('roles.claim'))) as $value) {
+        $values = $this->values($identity->claim($this->settings->get('roles.claim')));
+        $mapped = [];
+        foreach ($values as $value) {
             foreach ((array) ($map[$value] ?? []) as $role) {
                 if (! is_string($role) || $role === '') {
                     throw new CognitoException('invalid_role_mapping');
                 }
                 // Roles preserved by the host application are managed locally.
                 if (! $this->isProtected($role)) {
-                    $desired[] = $role;
+                    $mapped[] = $role;
                 }
             }
         }
-        $adapter->replace($user, array_values(array_unique($desired)));
+        if ($hasDefault && $values !== []) {
+            if ($mapped !== [] && $this->settings->get('roles.create_mapped') !== true) {
+                $mapped = array_intersect($mapped, $adapter->existingRoles($mapped));
+            }
+            if ($mapped === []) {
+                $mapped = [$default];
+            }
+        }
+        $adapter->replace($user, array_values(array_unique(array_merge($desired, $mapped))));
     }
 }

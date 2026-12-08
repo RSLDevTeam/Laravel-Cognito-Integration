@@ -32,13 +32,15 @@ final class Settings
                 return $overrides[$key];
             }
         }
-        if (in_array($key, ['roles.enabled', 'roles.map', 'roles.create_mapped'], true)) {
+        if (in_array($key, ['roles.enabled', 'roles.map', 'roles.create_mapped', 'roles.claim', 'roles.default'], true)) {
             $saved = app(RoleSetup::class)->saved();
             if ($saved !== null) {
                 return match ($key) {
-                    'roles.map' => $saved['map'],
-                    'roles.enabled' => $saved['map'] !== [],
-                    'roles.create_mapped' => false,
+                    'roles.map' => $saved['map'] ?? $this->config->get('cognito.roles.map', $default),
+                    'roles.enabled' => isset($saved['default_role']) ? true : (isset($saved['map']) ? $saved['map'] !== [] : $this->config->get('cognito.roles.enabled', $default)),
+                    'roles.create_mapped' => isset($saved['map']) ? false : $this->config->get('cognito.roles.create_mapped', $default),
+                    'roles.claim' => $saved['role_claim'] ?? $this->config->get('cognito.roles.claim', $default),
+                    'roles.default' => $saved['default_role'] ?? $default,
                 };
             }
         }

@@ -5,7 +5,6 @@ namespace RSL\LaravelCognito\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -17,6 +16,7 @@ use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\SyncSetup;
 use RSL\LaravelCognito\Services\WebsiteMigrations;
+use RSL\LaravelCognito\Services\WebsiteSettings;
 use Spatie\Permission\Models\Role;
 use Throwable;
 
@@ -26,7 +26,8 @@ final class RoleSetupController
 
     public function show(Request $request, RoleSetup $setup, RolePreparation $preparation, WebsiteMigrations $migrations, Settings $settings): mixed
     {
-        $map = $setup->saved()['map'] ?? config('cognito.roles.map', []);
+        $saved = $setup->saved();
+        $map = $saved['map'] ?? config('cognito.roles.map', []);
         $mappingRows = [];
         foreach ($map as $source => $targets) {
             $mappingRows[] = ['source' => (string) $source, 'targets' => (array) $targets];
@@ -50,9 +51,12 @@ final class RoleSetupController
 
         $localRoles = $setup->localRoles();
         $mappableRoles = $setup->mappableRoles();
+        $roleClaim = $request->old('role_claim', $saved['role_claim'] ?? '');
 
         return response()->view('cognito::role-setup', [
             'mappingRows' => $mappingRows,
+            'roleClaim' => is_string($roleClaim) ? $roleClaim : '',
+            'configuredRoleClaim' => config('cognito.roles.claim'),
             'roles' => $mappableRoles,
             'localOnlyRoles' => array_values(array_diff($localRoles, $mappableRoles)),
             'rolesReady' => $setup->rolesReady(),
@@ -62,10 +66,10 @@ final class RoleSetupController
             'callbackUrl' => $urls['callback_uri'],
             'logoutUrl' => $urls['logout_uri'],
             'canEditLocalUrls' => $canEditLocalUrls,
-            'canEditConnection' => $user && Gate::forUser($user)->allows('cognito-manage-settings'),
+            'canEditConnection' => WebsiteSettings::canManage($request),
             'databaseReady' => $preparation->ready(),
             'migrationPlan' => $migrations->available() ? $migrations->plan() : null,
-        ]);
+        ] + $setup->choices($user));
     }
 
     public function initialize(Request $request, WebsiteMigrations $migrations, RolePreparation $roles): mixed
@@ -161,7 +165,11 @@ final class RoleSetupController
         $role = $model::query()->where('name', $name)->where('guard_name', config('cognito.guard'))->lockForUpdate()->firstOrFail();
         $this->assertUnprotectedRole($role->name);
 
-        foreach ([$setup->saved()['map'] ?? [], config('cognito.roles.map', [])] as $map) {
+        $saved = $setup->saved();
+        if (($saved['default_role'] ?? null) === $role->name) {
+            throw ValidationException::withMessages(['role' => 'Choose another default local role before changing this role.']);
+        }
+        foreach ([$saved['map'] ?? [], config('cognito.roles.map', [])] as $map) {
             foreach ($map as $targets) {
                 if (in_array($role->name, (array) $targets, true)) {
                     throw ValidationException::withMessages(['role' => 'Remove this role from its saved mappings before changing it.']);
@@ -193,15 +201,17 @@ final class RoleSetupController
             $request->merge(['mappings' => []]);
         }
         $sync = $request->has('sync') ? app(SyncSetup::class)->prepare((array) $request->input('sync'), $keys) : null;
+        $mappableRoles = $setup->mappableRoles();
         $data = $request->validate([
             'local_urls' => RoleSetup::allowsGuestSetup() ? ['sometimes', 'array:callback_uri,logout_uri'] : ['prohibited'],
             'local_urls.callback_uri' => ['nullable', 'string', 'max:2048'],
             'local_urls.logout_uri' => ['nullable', 'string', 'max:2048'],
+            'role_claim' => ['sometimes', 'nullable', 'string', 'max:128', 'regex:/^custom:[A-Za-z0-9_]+$/D'],
             'mappings' => ['present', 'array', 'max:100'],
             'mappings.*' => ['array:source,targets'],
             'mappings.*.source' => ['nullable', 'string', 'max:128', 'regex:/^[^,\\p{C}]+$/uD'],
             'mappings.*.targets' => ['sometimes', 'array', 'max:100'],
-            'mappings.*.targets.*' => ['string', Rule::in($setup->mappableRoles())],
+            'mappings.*.targets.*' => ['string', Rule::in($mappableRoles)],
         ]);
         $map = [];
         foreach ($data['mappings'] as $row) {
@@ -215,10 +225,21 @@ final class RoleSetupController
             throw ValidationException::withMessages(['mappings' => 'Map at least one Cognito role to a role in '.config('app.name').' before enabling role sync.']);
         }
         $urls = isset($data['local_urls']) && RoleSetup::allowsGuestSetup() ? $setup->prepareLocalUrls($data['local_urls'], $settings) : null;
-        $setup->save($map, $sync, $urls);
+        $roleClaim = array_key_exists('role_claim', $data) ? ($data['role_claim'] ?? '') : null;
+        $choices = $setup->validateChoices($request->only(['default_role', 'highest_role']), $request->user(config('cognito.guard')), $map);
+        $setup->save($map, $sync, $urls, $roleClaim, $choices);
 
         return redirect('/')
             ->with(RoleSetup::HOME_REDIRECT_FLASH, true)
             ->with('status', 'Cognito settings and role mapping saved. They apply to future events, sign-ins and sign-outs; existing users were not changed.');
+    }
+
+    public function saveChoices(Request $request, RoleSetup $setup, Settings $settings): mixed
+    {
+        abort_unless(WebsiteSettings::canManage($request), 403);
+        $choices = $setup->validateChoices($request->only(['default_role', 'highest_role']), $request->user(config('cognito.guard')), $settings->get('roles.map', []));
+        $setup->saveChoices($choices);
+
+        return redirect()->route(config('cognito.routes.name_prefix').'settings')->with('status', 'Cognito role settings saved.');
     }
 }

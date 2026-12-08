@@ -151,7 +151,7 @@ An existing email collision fails with an account-linking error; a verified emai
 
 The example contains no password login, registration or reset routes. Its random unusable local password is created once solely for schema compatibility. In a mixed-auth host, explicitly deny password authentication and password reset for identities linked to Cognito so resets cannot create an unintended second path.
 
-`AllowlistedRoleMapper` is optional and not connected to login. It maps one configured app-specific string claim through an explicit allowlist. Its replacement semantics remove mapped roles on missing/unknown values; separately managed local roles stay under host control. The host must deliberately persist/remap/revoke roles if it adopts this adapter. No other application’s role claims are inherited. Never allow the OAuth app client to write a claim used for authorization. This historical example mapper is separate from the new built-in `RoleRules` / `SpatieRoleAdapter` integration. Enable the built-in Eloquent resolver and configure the role allowlist to persist roles during provisioning; see [optional features](docs/FEATURES.md).
+The built-in and example Eloquent resolvers use `RoleRules` and `SpatieRoleAdapter` to persist configured role mappings during sign-in. Missing or unknown claim values remove mapped roles, and separately managed local roles stay under host control. If your app supplies a custom resolver, call `RoleRules::apply($user, $identity)` inside the provisioning transaction. Use a claim that the OAuth app client cannot write. See [optional features](docs/FEATURES.md).
 
 ## Optional roles and user sync through .env
 

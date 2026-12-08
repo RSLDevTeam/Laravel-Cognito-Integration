@@ -13,12 +13,15 @@ use Illuminate\Support\Facades\Http;
 use RSL\LaravelCognito\Contracts\UserResolver;
 use RSL\LaravelCognito\Data\VerifiedIdentity;
 use RSL\LaravelCognito\Exceptions\CognitoException;
+use RSL\LaravelCognito\Services\RoleSetup;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionServiceProvider;
 
 final class ExampleIntegrationTest extends TestCase
 {
     protected function getPackageProviders($app): array
     {
-        return [...parent::getPackageProviders($app), AppServiceProvider::class];
+        return [PermissionServiceProvider::class, ...parent::getPackageProviders($app), AppServiceProvider::class];
     }
 
     protected function defineEnvironment($app): void
@@ -154,14 +157,26 @@ final class ExampleIntegrationTest extends TestCase
 
     public function test_example_resolver_and_policy_work_in_real_oauth_callback(): void
     {
+        $this->app->useStoragePath($this->directory.'/storage');
+        (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_04_091308_create_permission_tables.php')->up();
+        $editor = Role::create(['name' => 'local_editor', 'guard_name' => 'web']);
+        $this->app->make(RoleSetup::class)->save(['editor' => ['local_editor']]);
+
         $response = $this->get('/cognito/login')->assertRedirect();
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $params);
         $this->withCookie(config('session.cookie'), $this->app['session']->driver()->getId());
-        Http::fake(['https://test.auth.*' => Http::response(['id_token' => $this->signed(['nonce' => $params['nonce']])]), 'https://cognito-idp.*' => Http::response(['keys' => [Keys::jwk()]])]);
+        Http::fake(['https://test.auth.*' => Http::response(['id_token' => $this->signed(['nonce' => $params['nonce'], 'custom:user_role' => 'editor'])]), 'https://cognito-idp.*' => Http::response(['keys' => [Keys::jwk()]])]);
         $this->get('/cognito/callback?'.http_build_query(['state' => $params['state'], 'code' => 'code']))->assertRedirect('/');
         $this->assertAuthenticated('web');
         $this->assertSame(1, User::count());
         $this->assertSame(1, DB::table('cognito_identities')->count());
+        $user = User::sole();
+        $this->assertDatabaseHas('model_has_roles', ['model_id' => $user->id, 'role_id' => $editor->id]);
+
+        $localRole = Role::create(['name' => 'local_reviewer', 'guard_name' => 'web']);
+        $user->assignRole($localRole);
+        $this->app->make(UserResolver::class)->resolve($this->identity());
+        $this->assertSame(['local_reviewer'], $user->fresh()->getRoleNames()->all());
     }
 
     public function test_concurrent_first_login_creates_one_user_and_one_identity(): void

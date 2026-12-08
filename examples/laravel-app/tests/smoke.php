@@ -18,6 +18,7 @@ $kernel->bootstrap();
 Http::preventStrayRequests();
 $directory = sys_get_temp_dir().'/cognito-example-smoke-'.bin2hex(random_bytes(8));
 mkdir($directory.'/sessions', 0700, true);
+$app->useStoragePath($directory.'/storage');
 config([
     'database.default' => 'sqlite',
     'database.connections.sqlite.database' => ':memory:',

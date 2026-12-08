@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased — save settings with empty lists
+## 1.0.0 — Cognito role persistence
 
+- Apply saved Cognito role mappings at sign-in in the bundled Laravel app. Store assignments in Spatie's role tables and preserve locally managed roles.
 - Accept blank public-path, public-route, and blocked-role fields in the Cognito settings form.
 
 ## 0.1.7 — land on home after saving role setup

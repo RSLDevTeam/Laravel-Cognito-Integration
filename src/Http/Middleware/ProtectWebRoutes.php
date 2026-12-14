@@ -23,8 +23,11 @@ final class ProtectWebRoutes
     {
         $returningFromRoleSetup = $request->is('/') && $request->hasSession()
             && $request->session()->has(RoleSetup::HOME_REDIRECT_FLASH);
+        $returningToApplication = $request->hasSession()
+            && $request->getPathInfo() === $request->session()->get(WebsiteSettings::RETURN_PATH_FLASH);
         if (config('cognito.routes.enabled') && $request->isMethod('GET') && ! $request->expectsJson()
             && ! $returningFromRoleSetup
+            && ! $returningToApplication
             && ! $this->packageEndpoint($request) && app(WebsiteSettings::class)->pending()
             && WebsiteSettings::canManage($request)) {
             return redirect()->route(config('cognito.routes.name_prefix').'settings')
@@ -72,7 +75,7 @@ final class ProtectWebRoutes
         $route = $request->route();
         $action = $route->getActionName();
         // Settings always enforce their administrator gate in the controller.
-        if (in_array($action, [SettingsController::class.'@show', SettingsController::class.'@update', InstallerSetupController::class.'@show'], true)) {
+        if (in_array($action, [SettingsController::class.'@show', SettingsController::class.'@update', SettingsController::class.'@returnToApplication', InstallerSetupController::class.'@show'], true)) {
             return true;
         }
         // Exempt only endpoints that enforce their own administrator gate.

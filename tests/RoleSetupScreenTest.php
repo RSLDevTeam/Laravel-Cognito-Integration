@@ -6,7 +6,6 @@ use Illuminate\Http\Client\ResponseSequence;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
-use RSL\LaravelCognito\CognitoServiceProvider;
 use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\Settings;
 use Spatie\Permission\Models\Role;
@@ -30,7 +29,6 @@ final class RoleSetupScreenTest extends TestCase
         parent::setUp();
         $this->app->useStoragePath($this->directory.'/storage');
         $this->app->useDatabasePath($this->directory.'/database');
-        (new CognitoServiceProvider($this->app))->boot();
         (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php')->up();
         (require __DIR__.'/../vendor/spatie/laravel-permission/database/migrations/create_permission_tables.php.stub')->up();
         Route::middleware('web')->get('/setup-notice-test', fn () => response('<html><body>Home</body></html>'));
@@ -192,18 +190,43 @@ final class RoleSetupScreenTest extends TestCase
         $this->assertEqualsCanonicalizing(['administrator', 'local-only'], $user->fresh()->getRoleNames()->all());
 
         $this->cognitoSignIn($tokens, '');
-        $this->assertSame(['local-only'], $user->fresh()->getRoleNames()->all());
+        $this->assertEqualsCanonicalizing(['new-member', 'local-only'], $user->fresh()->getRoleNames()->all());
+        $this->cognitoSignIn($tokens, null);
+        $this->assertEqualsCanonicalizing(['new-member', 'local-only'], $user->fresh()->getRoleNames()->all());
     }
 
-    private function cognitoSignIn(ResponseSequence $tokens, string $roles): void
+    public function test_role_mapping_outbound_sync_is_checked_by_default_and_can_be_disabled_and_restored(): void
+    {
+        $this->administrator();
+        Role::create(['name' => 'administrator', 'guard_name' => 'web']);
+        $endpoint = '/cognito/role-setup';
+        $mapping = ['source' => 'admin', 'targets' => ['administrator']];
+        $this->post($endpoint, ['mappings' => [$mapping]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->get($endpoint)->assertSee('name="mappings[0][sync_to_cognito]" value="1" checked', false);
+
+        $this->post($endpoint, ['mappings' => [$mapping + ['sync_to_cognito' => '0']]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['admin'], app(Settings::class)->get('roles.sync_exclusions'));
+        $this->assertSame(['admin' => ['administrator']], app(Settings::class)->get('roles.map'));
+        $this->get($endpoint)->assertDontSee('name="mappings[0][sync_to_cognito]" value="1" checked', false);
+
+        $this->post($endpoint, ['mappings' => [$mapping]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame(['admin'], app(Settings::class)->get('roles.sync_exclusions'));
+
+        $this->post($endpoint, ['mappings' => [$mapping + ['sync_to_cognito' => '1']]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([], app(Settings::class)->get('roles.sync_exclusions'));
+    }
+
+    private function cognitoSignIn(ResponseSequence $tokens, ?string $roles): void
     {
         auth()->guard('web')->logout();
         $response = $this->get('/cognito/login')->assertRedirect();
         parse_str(parse_url($response->headers->get('Location'), PHP_URL_QUERY), $query);
         $this->withCookie(config('session.cookie'), session()->getId());
-        $tokens->push(['id_token' => $this->signed([
-            'nonce' => $query['nonce'], 'custom:app_roles' => $roles, 'custom:user_role' => 'instructor',
-        ])]);
+        $claims = ['nonce' => $query['nonce'], 'custom:user_role' => 'instructor'];
+        if ($roles !== null) {
+            $claims['custom:app_roles'] = $roles;
+        }
+        $tokens->push(['id_token' => $this->signed($claims)]);
         $this->get('/cognito/callback?'.http_build_query(['code' => 'code', 'state' => $query['state']]))->assertRedirect('/');
     }
 
@@ -251,6 +274,25 @@ final class RoleSetupScreenTest extends TestCase
         $this->post($endpoint, ['mappings' => [], 'default_role' => ''])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertFalse(app(Settings::class)->get('roles.enabled'));
         $this->deleteJson($endpoint.'/roles', ['role' => 'new-member'])->assertOk();
+    }
+
+    public function test_local_creation_assigns_the_saved_default_without_outbound_sync(): void
+    {
+        $admin = $this->administrator();
+        foreach (['member', 'teacher'] as $role) {
+            Role::create(['name' => $role, 'guard_name' => 'web']);
+        }
+        $mappings = [['source' => 'instructor', 'targets' => ['teacher']]];
+        $endpoint = '/cognito/role-setup';
+        $this->post($endpoint, ['default_role' => 'member', 'mappings' => $mappings])->assertRedirect()->assertSessionHasNoErrors();
+
+        $user = FeatureUser::create(['name' => 'Local user', 'email' => 'local@example.test', 'password' => 'password']);
+        $this->assertSame(['member'], $user->fresh()->getRoleNames()->all());
+        $this->assertSame([], $admin->fresh()->getRoleNames()->all());
+
+        $this->post($endpoint, ['default_role' => '', 'mappings' => $mappings])->assertRedirect()->assertSessionHasNoErrors();
+        $user = FeatureUser::create(['name' => 'Second user', 'email' => 'second@example.test', 'password' => 'password']);
+        $this->assertSame([], $user->fresh()->getRoleNames()->all());
     }
 
     public function test_highest_role_locks_setup_even_when_local_guest_setup_is_enabled(): void
@@ -334,7 +376,7 @@ final class RoleSetupScreenTest extends TestCase
             ->assertSee('Create a role in Music & Lessons')->assertSee('Roles in Music & Lessons')
             ->assertSee('Add role mapping')->assertSee('No role mappings added.')->assertDontSee('name="mappings[0][source]"', false);
         app(RoleSetup::class)->save(['student' => ['learner']]);
-        $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', [['source' => 'student', 'targets' => ['learner']]])
+        $this->get('/cognito/role-setup')->assertOk()->assertViewHas('mappingRows', [['source' => 'student', 'targets' => ['learner'], 'sync_to_cognito' => true]])
             ->assertSee('type="hidden" name="mappings[0][targets][]" value="learner"', false)
             ->assertSee('name="mappings[0][source]"', false)->assertDontSee('name="mappings[1][source]"', false);
     }

@@ -407,7 +407,9 @@ final class PackageFeaturesTest extends TestCase
     {
         $user = $this->user();
         $user->assignRole('editor');
-        config(['cognito.sync.roles' => true]);
+        config(['cognito.sync.roles' => true, 'cognito.roles.map' => [
+            'writer' => 'editor', 'manager' => ['editor', 'admin'],
+        ]]);
         $this->admin([]);
         $this->app->make(LocalUserSync::class)->sync((string) $user->id, 'roles');
         $this->assertSame([], $this->commands);
@@ -432,6 +434,29 @@ final class PackageFeaturesTest extends TestCase
         $this->assertSame('SUPPRESS', $creates[0]['MessageAction']);
         $this->assertSame([['Name' => 'email', 'Value' => $user->email], ['Name' => 'name', 'Value' => $user->name]], $creates[0]['UserAttributes']);
         $this->assertSame($this->claims()['sub'], DB::table('cognito_identities')->sole()->subject);
+    }
+
+    public function test_role_sync_does_not_export_unchecked_roles_or_remove_other_projects_roles(): void
+    {
+        $user = $this->user();
+        $user->assignRole('editor', 'admin');
+        config([
+            'cognito.sync.roles' => true,
+            'cognito.roles.map' => ['writer' => 'editor', 'administrator' => 'admin', 'manager' => 'local-only'],
+            'cognito.roles.sync_exclusions' => ['administrator'],
+        ]);
+        $this->app->make(LocalUsers::class)->link($user, $this->claims()['sub']);
+        $remote = $this->remote();
+        $remote['UserAttributes'][] = ['Name' => 'custom:user_role', 'Value' => 'other-project,manager'];
+        $this->admin([['Users' => [$remote]], $remote, $remote, []]);
+        $this->app->make(LocalUserSync::class)->sync((string) $user->id, 'roles');
+        $this->assertSame([['Name' => 'custom:user_role', 'Value' => 'other-project,writer']], end($this->commands)['UserAttributes']);
+
+        $this->commands = [];
+        $remote['UserAttributes'][2]['Value'] = 'administrator,other-project,writer';
+        $this->admin([['Users' => [$remote]], $remote]);
+        $this->app->make(LocalUserSync::class)->sync((string) $user->id, 'roles');
+        $this->assertSame(['ListUsers', 'AdminGetUser'], array_map(fn ($command) => $command->getName(), $this->commands));
     }
 
     public function test_legacy_candidate_requires_explicit_authorization_before_link_or_password_write(): void

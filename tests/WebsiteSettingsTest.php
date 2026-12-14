@@ -205,6 +205,23 @@ final class WebsiteSettingsTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_local_guest_setup_does_not_authorize_signed_in_users_to_manage_settings(): void
+    {
+        $this->app->instance('env', 'local');
+        config(['cognito.setup.public_access' => true]);
+        Route::middleware('web')->get('/dashboard', fn () => response('<html><body>Dashboard</body></html>'));
+        $this->actingAs(new GenericUser(['id' => 2]));
+
+        $this->get('/dashboard')->assertOk()->assertSee('Cognito configuration needs review');
+        $this->get('/cognito/settings')->assertForbidden();
+        $this->post('/cognito/settings', $this->input() + ['_token' => session()->token()])->assertForbidden();
+        $this->assertFileDoesNotExist(app(WebsiteSettings::class)->confirmationPath());
+
+        $this->administrator();
+        $this->get('/dashboard')->assertRedirect('/cognito/settings');
+        $this->get('/cognito/settings')->assertOk();
+    }
+
     public function test_saved_environment_values_reload_with_their_original_types(): void
     {
         $settings = app(WebsiteSettings::class);

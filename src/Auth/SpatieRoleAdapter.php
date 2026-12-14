@@ -39,6 +39,23 @@ final class SpatieRoleAdapter implements RoleAdapter
         return $model::query()->where('guard_name', $this->settings->get('guard'))->whereIn('name', $roles)->pluck('name')->all();
     }
 
+    public function assignDefault(Authenticatable $user, string $name): void
+    {
+        if (! $user instanceof Model || ! in_array(HasRoles::class, class_uses_recursive($user), true) || ! method_exists($user, 'assignRole')) {
+            return;
+        }
+        $model = config('permission.models.role');
+        try {
+            $role = $model::findByName($name, $this->settings->get('guard'));
+        } catch (RoleDoesNotExist) {
+            return;
+        }
+        if ($this->roles($user) === []) {
+            $user->unsetRelation('roles');
+            $user->assignRole($role);
+        }
+    }
+
     public function replace(Authenticatable $user, array $roles): void
     {
         $this->check($user);

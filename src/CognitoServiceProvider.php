@@ -30,8 +30,6 @@ use RSL\LaravelCognito\Services\SyncContext;
 use RSL\LaravelCognito\Services\SyncSetup;
 use RSL\LaravelCognito\Services\SystemClock;
 use RSL\LaravelCognito\Services\WebsiteSettings;
-use Spatie\Permission\Events\RoleAttached;
-use Spatie\Permission\Events\RoleDetached;
 
 final class CognitoServiceProvider extends ServiceProvider
 {
@@ -114,7 +112,13 @@ final class CognitoServiceProvider extends ServiceProvider
         if ($settings->get('sync.roles')) {
             config(['permission.events_enabled' => true]);
         }
-        foreach ([RoleAttached::class, RoleDetached::class] as $event) {
+        // Spatie 7 adds the Event suffix to the role events used in Spatie 6.
+        foreach ([
+            'Spatie\\Permission\\Events\\RoleAttached',
+            'Spatie\\Permission\\Events\\RoleDetached',
+            'Spatie\\Permission\\Events\\RoleAttachedEvent',
+            'Spatie\\Permission\\Events\\RoleDetachedEvent',
+        ] as $event) {
             $this->app['events']->listen($event, [LocalUserObserver::class, 'rolesChanged']);
         }
         if ($syncEnabled || config('cognito.provisioning.load_migrations')) {
@@ -124,8 +128,14 @@ final class CognitoServiceProvider extends ServiceProvider
             $this->loadMigrationsFrom(__DIR__.'/../database/migrations');
         }
         $model = config('cognito.provisioning.model');
-        if ($model === null && $syncEnabled) {
-            $model = $this->app->make(LocalUsers::class)->modelClass();
+        if ($model === null) {
+            try {
+                $model = $this->app->make(LocalUsers::class)->modelClass();
+            } catch (CognitoException $exception) {
+                if ($syncEnabled) {
+                    throw $exception;
+                }
+            }
         }
         if (is_string($model) && is_subclass_of($model, Model::class)) {
             $model::observe(LocalUserObserver::class);

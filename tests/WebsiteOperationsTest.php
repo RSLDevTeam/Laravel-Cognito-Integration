@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
-use RSL\LaravelCognito\CognitoServiceProvider;
 use RSL\LaravelCognito\Services\LocalUserSync;
 use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\SyncSetup;
@@ -62,7 +61,6 @@ final class WebsiteOperationsTest extends TestCase
         (require __DIR__.'/../examples/laravel-app/database/migrations/2026_12_01_000000_create_users.php')->up();
         $options = app(SyncSetup::class)->prepare(['enabled' => true, 'region' => 'eu-west-2', 'pool_id' => 'eu-west-2_TEST', 'registration' => true, 'profile' => true, 'roles' => false, 'role_attribute' => 'custom:user_role', 'execution' => 'request'], []);
         app(RoleSetup::class)->save([], $options);
-        (new CognitoServiceProvider($this->app))->boot();
     }
 
     public function test_request_sync_runs_only_after_commit_and_never_on_rollback_or_in_a_queue(): void

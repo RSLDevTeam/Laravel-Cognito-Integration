@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2 — Local defaults and per-role Cognito sync
+
+- Assign the configured default Spatie role to new local users and use it at Cognito sign-in when no mapping applies.
+- Add a checked-by-default outbound sync checkbox to each role mapping. Preserve Cognito role values outside the checked mappings.
+- Export a mapped Cognito role only when the user holds all of its local target roles.
+- Sync local role changes with both Spatie Permission 6 and 7.
+
 ## 1.0.0 — Cognito role persistence
 
 - Apply saved Cognito role mappings at sign-in in the bundled Laravel app. Store assignments in Spatie's role tables and preserve locally managed roles.

@@ -2,6 +2,7 @@
 
 namespace RSL\LaravelCognito\Services;
 
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Log;
 use RSL\LaravelCognito\Jobs\SyncUser;
@@ -11,6 +12,9 @@ final class LocalUserObserver
 {
     public function created(Model $user): void
     {
+        if ($user instanceof Authenticatable && ! app(SyncContext::class)->active()) {
+            app(RoleRules::class)->applyLocalDefault($user);
+        }
         $this->queue($user, 'registration');
     }
 

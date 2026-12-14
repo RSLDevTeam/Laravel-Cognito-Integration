@@ -28,9 +28,14 @@ final class RoleSetupController
     {
         $saved = $setup->saved();
         $map = $saved['map'] ?? config('cognito.roles.map', []);
+        $syncExclusions = $settings->get('roles.sync_exclusions', []);
         $mappingRows = [];
         foreach ($map as $source => $targets) {
-            $mappingRows[] = ['source' => (string) $source, 'targets' => (array) $targets];
+            $mappingRows[] = [
+                'source' => (string) $source,
+                'targets' => (array) $targets,
+                'sync_to_cognito' => ! in_array((string) $source, $syncExclusions, true),
+            ];
         }
         $oldRows = $request->old('mappings');
         if ($oldRows !== null) {
@@ -208,17 +213,22 @@ final class RoleSetupController
             'local_urls.logout_uri' => ['nullable', 'string', 'max:2048'],
             'role_claim' => ['sometimes', 'nullable', 'string', 'max:128', 'regex:/^custom:[A-Za-z0-9_]+$/D'],
             'mappings' => ['present', 'array', 'max:100'],
-            'mappings.*' => ['array:source,targets'],
+            'mappings.*' => ['array:source,targets,sync_to_cognito'],
             'mappings.*.source' => ['nullable', 'string', 'max:128', 'regex:/^[^,\\p{C}]+$/uD'],
             'mappings.*.targets' => ['sometimes', 'array', 'max:100'],
             'mappings.*.targets.*' => ['string', Rule::in($mappableRoles)],
+            'mappings.*.sync_to_cognito' => ['sometimes', 'boolean'],
         ]);
         $map = [];
+        $syncChoices = [];
         foreach ($data['mappings'] as $row) {
             $targets = $row['targets'] ?? [];
             if ($targets !== []) {
                 Validator::make($row, ['source' => ['required']])->validate();
                 $map[$row['source']] = array_values(array_unique(array_merge($map[$row['source']] ?? [], $targets)));
+                if (isset($row['sync_to_cognito'])) {
+                    $syncChoices[$row['source']] = ($syncChoices[$row['source']] ?? true) && (bool) $row['sync_to_cognito'];
+                }
             }
         }
         if ($sync !== null && $sync['enabled'] && $sync['roles'] && $map === []) {
@@ -227,7 +237,11 @@ final class RoleSetupController
         $urls = isset($data['local_urls']) && RoleSetup::allowsGuestSetup() ? $setup->prepareLocalUrls($data['local_urls'], $settings) : null;
         $roleClaim = array_key_exists('role_claim', $data) ? ($data['role_claim'] ?? '') : null;
         $choices = $setup->validateChoices($request->only(['default_role', 'highest_role']), $request->user(config('cognito.guard')), $map);
-        $setup->save($map, $sync, $urls, $roleClaim, $choices);
+        $syncExclusions = array_merge(
+            array_diff($settings->get('roles.sync_exclusions', []), array_keys($syncChoices)),
+            array_map('strval', array_keys(array_filter($syncChoices, fn (bool $enabled) => ! $enabled))),
+        );
+        $setup->save($map, $sync, $urls, $roleClaim, $choices, $syncExclusions);
 
         return redirect('/')
             ->with(RoleSetup::HOME_REDIRECT_FLASH, true)

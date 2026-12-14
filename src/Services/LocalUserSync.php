@@ -99,14 +99,24 @@ final class LocalUserSync
         }
         $values = ($registration || $profile) ? $this->profile($user) : [];
         if ($roleSync) {
-            $remoteRoles = [];
+            $attribute = $this->settings->get('sync.role_attribute');
+            $map = array_diff_key($this->settings->get('roles.map', []), array_flip($this->settings->get('roles.sync_exclusions', [])));
+            $mappedRoles = [];
             $currentRoles = $this->roles->adapter()->roles($user);
-            foreach ($this->settings->get('roles.map', []) as $remoteRole => $localRoles) {
-                if (array_intersect((array) $localRoles, $currentRoles) !== []) {
-                    $remoteRoles[] = $remoteRole;
+            foreach ($map as $remoteRole => $localRoles) {
+                $localRoles = (array) $localRoles;
+                // Sending a partial match could grant the remaining roles at the next sign-in.
+                if ($localRoles !== [] && array_diff($localRoles, $currentRoles) === []) {
+                    $mappedRoles[] = (string) $remoteRole;
                 }
             }
-            $values[$this->settings->get('sync.role_attribute')] = implode(',', $remoteRoles);
+            $existingRoles = $this->roles->values($remote->attributes[$attribute] ?? null);
+            // Keep values that this application does not manage, including roles from other projects.
+            $retainedRoles = array_diff($existingRoles, array_diff(array_keys($map), $mappedRoles));
+            $desiredRoles = array_values(array_unique(array_merge($retainedRoles, $mappedRoles)));
+            if ($desiredRoles !== $existingRoles) {
+                $values[$attribute] = implode(',', $desiredRoles);
+            }
         }
         if ($values !== []) {
             $admin->update($remote->username, $values);

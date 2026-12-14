@@ -166,7 +166,7 @@
                 <input type="hidden" name="sync[roles]" value="0">
                 <p><label><input type="checkbox" name="sync[roles]" value="1" @checked(old('sync.roles', $sync['roles']))> Enable role sync to Cognito</label></p>
                 <p><label for="role-attribute">Destination attribute</label><br><input id="role-attribute" name="sync[role_attribute]" value="{{ old('sync.role_attribute', $sync['role_attribute']) }}" required maxlength="128" placeholder="custom:user_role"></p>
-                <p>The custom attribute must already exist in your user pool. Role sync uses the mapping below.</p>
+                <p>The custom attribute must already exist in your user pool. Each checked mapping below can write its role to Cognito. Unchecking it leaves any existing Cognito value in place.</p>
             </fieldset>
             </div>
             <fieldset>
@@ -219,7 +219,7 @@
                 <p id="empty-role-mappings" @if ($mappingRows !== []) hidden @endif>No role mappings added.</p>
                 <div id="role-mapping-rows">
                     @foreach ($mappingRows as $index => $row)
-                        @include('cognito::role-mapping-row', ['index' => $index, 'number' => $index + 1, 'source' => $row['source'], 'targets' => $row['targets'] ?? []])
+                        @include('cognito::role-mapping-row', ['index' => $index, 'number' => $index + 1, 'source' => $row['source'], 'targets' => $row['targets'] ?? [], 'syncToCognito' => $row['sync_to_cognito'] ?? true])
                     @endforeach
                 </div>
                 <div class="add-mapping-fields">
@@ -233,7 +233,7 @@
                 <noscript><p>Enable JavaScript to add or remove role mappings.</p></noscript>
             </fieldset>
             <template id="role-mapping-template">
-                @include('cognito::role-mapping-row', ['index' => '__INDEX__', 'number' => '__NUMBER__', 'source' => '', 'targets' => []])
+                @include('cognito::role-mapping-row', ['index' => '__INDEX__', 'number' => '__NUMBER__', 'source' => '', 'targets' => [], 'syncToCognito' => true])
             </template>
             <div class="save-actions"><button type="submit">Save setup and role mapping</button></div>
         </form>

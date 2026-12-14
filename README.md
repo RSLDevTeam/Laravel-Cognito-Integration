@@ -159,6 +159,14 @@ The built-in and example Eloquent resolvers use `RoleRules` and `SpatieRoleAdapt
 
 Visit `/cognito/settings` to update the seven connection values, broker mode, localhost HTTP, automatic web protection, public paths/routes, blocked roles, redirects, login-attempt limits and HTTP timeouts. The page links to the existing role mapping, user-sync and AWS credential screen, so administrators can reach these configuration areas from one place. Application bindings, guard selection, route registration, database/queue/cache infrastructure and other advanced options remain in `config/cognito.php` / deployment configuration.
 
+With Spatie's permission tables and Laravel Gate integration enabled, run the package seeder from the host app. It creates the `administrator` role and the `cognito-manage-settings` and `cognito-manage-role-setup` permissions. Enter the intended administrator's existing local account email to assign the role and both permissions to that user. The permissions are assigned directly so that users mapped to `administrator` from a shared Cognito pool do not gain setup access automatically.
+
+```bash
+php artisan db:seed --class='RSL\LaravelCognito\Database\Seeders\CognitoSettingsPermissionSeeder'
+```
+
+For a fresh database, run `php artisan cognito:setup --roles` if Spatie support is missing, review the migrations, and run `php artisan migrate`. Run the seeder with `--no-interaction` to create the role and permission records while the users table is empty. Provision the intended administrator through the application's normal sign-in flow, then rerun the seeder interactively with that person's email. The seeder keeps the existing `.env` and does not contact Cognito. Keep `administrator` in `roles.preserve` if that role should only be managed within this application.
+
 This page requires the `cognito-manage-settings` gate by default. In local development, `COGNITO_ALLOW_PUBLIC_SETUP=true` under `APP_ENV=local` allows guests to configure settings before a highest setup role is selected. Signed-in users need the settings gate, or the configured highest setup role when local guest setup is enabled. Define the gate using a **trusted, locally managed administrator flag or permission**. For example, if your application maintains an `is_admin` boolean, add this source to `app/Providers/AppServiceProvider.php` (merge into your existing `boot` method):
 
 ```php

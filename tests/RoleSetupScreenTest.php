@@ -6,8 +6,10 @@ use Illuminate\Http\Client\ResponseSequence;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
+use RSL\LaravelCognito\Database\Seeders\CognitoSettingsPermissionSeeder;
 use RSL\LaravelCognito\Services\RoleSetup;
 use RSL\LaravelCognito\Services\Settings;
+use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionServiceProvider;
 
@@ -64,6 +66,40 @@ final class RoleSetupScreenTest extends TestCase
         $this->get('/cognito/role-setup')->assertForbidden();
         $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
         $this->assertSame(0, Role::count());
+    }
+
+    public function test_first_install_seeder_bootstraps_only_the_selected_local_administrator(): void
+    {
+        $this->artisan('db:seed', ['--class' => CognitoSettingsPermissionSeeder::class, '--no-interaction' => true])->assertSuccessful();
+        $this->assertSame(0, FeatureUser::count());
+        $this->assertSame(['administrator'], Role::pluck('name')->all());
+        $this->assertSame(['cognito-manage-role-setup', 'cognito-manage-settings'], Permission::orderBy('name')->pluck('name')->all());
+
+        config(['cognito.provisioning.create_users' => true]);
+        (require __DIR__.'/../database/migrations/2026_12_01_000001_create_cognito_identities.php')->up();
+        $this->fakeKeys();
+        $this->cognitoSignIn(Http::fakeSequence('https://test.auth.*'), null);
+        $admin = FeatureUser::where('email', $this->claims()['email'])->sole();
+        $otherAdmin = FeatureUser::create(['name' => 'Other admin', 'email' => 'other-admin@example.test', 'password' => 'password']);
+        $otherAdmin->assignRole('administrator');
+        $this->get('/cognito/settings')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertForbidden();
+        $this->assertSame([], $admin->getRoleNames()->all());
+
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $this->artisan('db:seed', ['--class' => CognitoSettingsPermissionSeeder::class])
+                ->expectsQuestion('Existing local account email for Cognito administration (leave blank to seed the role and permissions only)', strtoupper($admin->email))
+                ->assertSuccessful();
+        }
+
+        $this->assertSame(1, Role::count());
+        $this->assertSame(2, Permission::count());
+        $this->assertEqualsCanonicalizing(['cognito-manage-settings', 'cognito-manage-role-setup'], $admin->fresh()->getDirectPermissions()->pluck('name')->all());
+        $this->assertSame(['administrator'], $admin->fresh()->getRoleNames()->all());
+        $this->actingAs($admin->fresh())->get('/cognito/settings')->assertOk();
+        $this->get('/cognito/role-setup')->assertOk();
+        $this->actingAs($otherAdmin)->get('/cognito/settings')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertForbidden();
     }
 
     public function test_administrator_can_create_local_roles_but_cannot_run_deployment_actions(): void

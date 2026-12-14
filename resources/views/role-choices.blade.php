@@ -15,11 +15,13 @@
 </p>
 <p id="default-role-help">Assign this role to new local users without a role and at Cognito sign-in when no mapping applies. Create any missing role under Manage roles in role setup.</p>
 <p><label for="highest-role">Highest role for setup access</label><br>
-    <select id="highest-role" name="highest_role" aria-describedby="highest-role-help" @required($highestRoles !== []) @disabled($highestRoles === [])>
-        <option value="">Choose a highest role</option>
+    <select id="highest-role" name="highest_role" aria-describedby="highest-role-help" @required($highestRole !== null) @disabled($highestRoles === [])>
+        @if ($highestRole === null)
+            <option value="">Use setup permissions</option>
+        @endif
         @foreach ($highestRoles as $role)
             <option value="{{ $role }}" @selected($selectedHighest === $role)>{{ $role }}</option>
         @endforeach
     </select>
 </p>
-<p id="highest-role-help">Choose a local role you already hold, such as Super Admin, Admin or Administrator. Once saved, only users with that role can access role setup. This role is managed in Laravel. @if ($highestRoles === []) Sign in as a setup administrator with an assigned local role to select it. @endif</p>
+<p id="highest-role-help">@if ($highestRole === null) Use setup permissions for access granted by the seeder or your application. @endif A highest role must be a local role you already hold, separate from the default role and the Cognito mappings. @if ($highestRoles === []) Sign in as a setup administrator with an assigned local role to select it. @endif</p>

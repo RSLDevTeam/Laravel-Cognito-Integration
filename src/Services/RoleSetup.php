@@ -72,7 +72,7 @@ final class RoleSetup
         $heldRoles = $this->heldRoles($user);
         $choices = Validator::make($input, [
             'default_role' => ['sometimes', 'nullable', 'string', Rule::in($this->mappableRoles())],
-            'highest_role' => ['sometimes', $heldRoles !== [] || isset($saved['highest_role']) ? 'required' : 'nullable', 'string', Rule::in($heldRoles)],
+            'highest_role' => ['sometimes', isset($saved['highest_role']) ? 'required' : 'nullable', 'string', Rule::in($heldRoles)],
         ])->validate();
         $choices = array_map(fn ($value) => $value === '' ? null : $value, $choices);
         $highest = $choices['highest_role'] ?? $saved['highest_role'] ?? null;

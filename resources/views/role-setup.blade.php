@@ -7,6 +7,8 @@
     body { margin: 0; background: #f3f5fa; color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
     .masthead { background: #172039; color: white; padding: 2.5rem max(1rem, calc((100% - 1000px) / 2)); }
     .masthead p { color: #d5ddf4; max-width: 46ch; margin-bottom: 0; }
+    .masthead .return-to-application { margin-bottom: 1.25rem; }
+    .masthead .return-to-application button { color: white; background: transparent; border-color: #a8b5cc; }
     h1 { font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.045em; line-height: 1.1; margin: 0; }
     h2 { margin: 0; font-size: 1.35rem; letter-spacing: -.02em; }
     main { max-width: 1032px; margin: auto; padding: 1.5rem 1rem 4rem; }
@@ -69,6 +71,7 @@
 </style></head>
 <body>
 <header class="masthead">
+    @include('cognito::return-to-application')
     <h1>Cognito role setup</h1>
     <p>Set up user sync and connect Cognito role values to roles in {{ config('app.name') }}.</p>
 </header>

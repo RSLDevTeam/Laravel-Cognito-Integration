@@ -64,8 +64,36 @@ final class RoleSetupScreenTest extends TestCase
             $this->post($url)->assertForbidden();
         }
         $this->get('/cognito/role-setup')->assertForbidden();
+        $this->post('/cognito/settings/return')->assertForbidden();
         $this->assertFileDoesNotExist(app(RoleSetup::class)->path());
         $this->assertSame(0, Role::count());
+    }
+
+    public function test_both_setup_pages_can_return_to_the_application_during_pending_review(): void
+    {
+        $this->administrator();
+        Gate::define('cognito-manage-settings', fn () => true);
+        Route::middleware('web')->get('/dashboard', fn () => response('<html><body>Application dashboard</body></html>'));
+        config(['cognito.fallback' => '/dashboard?tab=overview']);
+
+        foreach (['/cognito/settings', '/cognito/role-setup'] as $path) {
+            $this->get($path)->assertOk()->assertSee('Back to application')
+                ->assertSee('action="'.route('cognito.settings.return').'"', false);
+        }
+        $return = $this->post('/cognito/settings/return');
+        $return->assertRedirect('/dashboard?tab=overview');
+        $this->get('/dashboard?tab=overview')->assertOk()->assertSee('Application dashboard');
+        $this->get('/dashboard?tab=overview')->assertRedirect('/cognito/settings');
+    }
+
+    public function test_role_setup_administrator_can_return_and_invalid_fallback_uses_application_root(): void
+    {
+        $this->administrator();
+        config(['cognito.fallback' => '/%2Fexternal.example']);
+
+        $this->get('/cognito/settings')->assertForbidden();
+        $this->get('/cognito/role-setup')->assertOk()->assertSee('Back to application');
+        $this->post('/cognito/settings/return')->assertRedirect('/');
     }
 
     public function test_first_install_seeder_bootstraps_only_the_selected_local_administrator(): void
@@ -97,7 +125,14 @@ final class RoleSetupScreenTest extends TestCase
         $this->assertEqualsCanonicalizing(['cognito-manage-settings', 'cognito-manage-role-setup'], $admin->fresh()->getDirectPermissions()->pluck('name')->all());
         $this->assertSame(['administrator'], $admin->fresh()->getRoleNames()->all());
         $this->actingAs($admin->fresh())->get('/cognito/settings')->assertOk();
-        $this->get('/cognito/role-setup')->assertOk();
+        $this->get('/cognito/role-setup')->assertOk()->assertSee('Use setup permissions');
+        $this->post('/cognito/role-setup', [
+            'highest_role' => '',
+            'mappings' => [['source' => 'administrator', 'targets' => ['administrator'], 'sync_to_cognito' => '0']],
+        ])->assertRedirect('/')->assertSessionHasNoErrors();
+        $this->post('/cognito/settings/roles', ['highest_role' => ''])->assertRedirect('/cognito/settings')->assertSessionHasNoErrors();
+        $this->assertNull(app(RoleSetup::class)->highestRole());
+        $this->assertSame(['administrator' => ['administrator']], app(Settings::class)->get('roles.map'));
         $this->actingAs($otherAdmin)->get('/cognito/settings')->assertForbidden();
         $this->get('/cognito/role-setup')->assertForbidden();
     }

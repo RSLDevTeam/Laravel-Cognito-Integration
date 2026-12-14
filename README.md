@@ -165,7 +165,33 @@ With Spatie's permission tables and Laravel Gate integration enabled, run the pa
 php artisan db:seed --class='RSL\LaravelCognito\Database\Seeders\CognitoSettingsPermissionSeeder'
 ```
 
-For a fresh database, run `php artisan cognito:setup --roles` if Spatie support is missing, review the migrations, and run `php artisan migrate`. Run the seeder with `--no-interaction` to create the role and permission records while the users table is empty. Provision the intended administrator through the application's normal sign-in flow, then rerun the seeder interactively with that person's email. The seeder keeps the existing `.env` and does not contact Cognito. Keep `administrator` in `roles.preserve` if that role should only be managed within this application.
+#### First administrator on a fresh install
+
+Use Laravel Cognito v1.0.3 or later. For MusicTeacher or another Docker Compose app with an `app` service, run these commands from the host application's directory. Keep the existing `.env` with its database and Cognito connection settings. If the host uses the package's built-in user resolver, set `COGNITO_AUTO_CREATE_USERS=true` in that file so first sign-in can create a local account. MusicTeacher's custom resolver already handles this.
+
+1. Prepare the application and its database.
+
+   ```bash
+   docker compose up -d
+   docker compose exec app composer install
+   docker compose exec app php artisan config:clear
+   docker compose exec app php artisan cognito:setup --roles
+   docker compose exec app php artisan migrate
+   ```
+
+2. Open `/cognito/login` and sign in with the account that should become the first administrator. This creates its local user record.
+3. Run the seeder interactively and enter the **same email you signed in with**.
+
+   ```bash
+   docker compose exec app php artisan db:seed \
+     --class='RSL\LaravelCognito\Database\Seeders\CognitoSettingsPermissionSeeder'
+   ```
+
+4. Open `/cognito/settings`. The selected account now has access to both connection settings and `/cognito/role-setup`.
+
+If you run the seeder before the first sign-in, leaving the prompt blank or passing `--no-interaction` creates only the role and permission records. Run it again interactively after sign-in to grant access and resolve the `403 Forbidden` for that account. The seeder preserves `.env` and makes no Cognito requests. For an installation without Docker, run `composer install` and the same Artisan commands directly. Keep `administrator` in `roles.preserve` if that role should only be managed within this application.
+
+#### Authorization in the host application
 
 This page requires the `cognito-manage-settings` gate by default. In local development, `COGNITO_ALLOW_PUBLIC_SETUP=true` under `APP_ENV=local` allows guests to configure settings before a highest setup role is selected. Signed-in users need the settings gate, or the configured highest setup role when local guest setup is enabled. Define the gate using a **trusted, locally managed administrator flag or permission**. For example, if your application maintains an `is_admin` boolean, add this source to `app/Providers/AppServiceProvider.php` (merge into your existing `boot` method):
 
@@ -237,7 +263,7 @@ Set **Cognito role attribute at sign-in** to the custom attribute in the verifie
 
 Choose an existing **Default local role** to assign when the application creates a user through Eloquent without a role, or when Cognito sign-in yields no usable mapping, including when the role claim is missing. An explicit mapping takes priority at Cognito sign-in. If the role you want is missing, create it under **Manage roles** before selecting it. Choose a role with only the permissions appropriate for all unmapped users.
 
-Choose the **Highest role for setup access** on `/cognito/role-setup` or under **Roles and setup access** on `/cognito/settings`. Sign in as an administrator who already holds the local Spatie role you want to select. Choose a dedicated role assigned to the people who should manage setup. Once saved, the selected role is required to view or change setup, including when local guest setup is enabled. In production, the separate `cognito-manage-settings` gate still controls access to connection settings. The highest role is assigned locally and is unavailable as a Cognito mapping target or default role, so you can keep mapping `administrator` to the ordinary local `administrator` role by choosing a separate highest role such as `super admin`.
+Keep **Highest role for setup access** set to **Use setup permissions** when access is granted by the seeder or your application. To add a role requirement, choose a dedicated local Spatie role that you already hold. Once saved, the selected role is required to view or change setup, including when local guest setup is enabled. In production, the separate `cognito-manage-settings` gate still controls access to connection settings. The highest role is unavailable as a Cognito mapping target or default role. For example, you can use `super admin` as the highest role while keeping `administrator` in your mappings.
 
 Saved mappings take precedence over the environment/config role map. To disable role mapping, clear the mappings and select **No default role**. Changes apply on future sign-ins. Configuration is saved atomically to `storage/app/cognito/role-mapping.json`, including when Laravel configuration is cached. Keep `storage/app/cognito` in shared persistent storage across application nodes and deployments, writable by the web server, with shared file locking. Keep sessions shared across nodes as well. Remove `role-mapping.json` to return to environment/config mappings. Reviewing an update retains the existing mapping until an authorized administrator explicitly saves changes. Web setup uses Laravel's session and CSRF protection; grant the setup gate only to administrators trusted to manage role mapping and AWS sync.
 

@@ -12,6 +12,7 @@ use RSL\LaravelCognito\Http\Middleware\RoleSetupAccess;
 Route::middleware('web')->prefix(config('cognito.routes.prefix'))->name(config('cognito.routes.name_prefix'))->group(function () {
     Route::get('settings', [SettingsController::class, 'show'])->name('settings');
     Route::post('settings', [SettingsController::class, 'update'])->name('settings.update');
+    Route::post('settings/return', [SettingsController::class, 'returnToApplication'])->name('settings.return');
     Route::get('setup', [InstallerSetupController::class, 'show'])->name('setup');
     Route::middleware(RoleSetupAccess::class)->group(function () {
         Route::post('settings/roles', [RoleSetupController::class, 'saveChoices'])->name('settings.roles');

@@ -14,6 +14,8 @@ use RSL\LaravelCognito\Exceptions\CognitoException;
 /** Review connection settings and persist them in the host environment file. */
 final class WebsiteSettings
 {
+    public const RETURN_PATH_FLASH = 'cognito.setup_return_path';
+
     private ?array $snapshot = null;
 
     private ?string $snapshotPath = null;

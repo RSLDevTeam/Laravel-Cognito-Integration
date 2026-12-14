@@ -5,6 +5,8 @@ namespace RSL\LaravelCognito\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 use RSL\LaravelCognito\Services\RoleSetup;
+use RSL\LaravelCognito\Services\SafeRedirect;
+use RSL\LaravelCognito\Services\Settings;
 use RSL\LaravelCognito\Services\WebsiteSettings;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
@@ -63,6 +65,18 @@ final class SettingsController
         }
 
         return redirect('/')->with('status', 'Cognito setup confirmed. Settings saved to .env. Restart long-running workers to apply changes.')
+            ->withHeaders(['Cache-Control' => 'private, no-store']);
+    }
+
+    public function returnToApplication(Request $request, Settings $settings, RoleSetup $roles, SafeRedirect $redirects): mixed
+    {
+        abort_unless(WebsiteSettings::canManage($request)
+            || ($roles->supportsBrowserRoles() && $roles->canManage($request->user($settings->get('guard')))), 403);
+
+        $destination = $redirects->local($settings->get('fallback'));
+
+        return redirect($destination)
+            ->with(WebsiteSettings::RETURN_PATH_FLASH, parse_url($destination, PHP_URL_PATH))
             ->withHeaders(['Cache-Control' => 'private, no-store']);
     }
 }

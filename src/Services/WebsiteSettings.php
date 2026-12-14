@@ -95,10 +95,11 @@ final class WebsiteSettings
     {
         $user = $request->user(config('cognito.guard'));
         $setup = app(RoleSetup::class);
-        if ($setup->highestRole() !== null && ! $setup->canManage($user)) {
+        $highest = $setup->highestRole();
+        if ($highest !== null && ! $setup->canManage($user)) {
             return false;
         }
-        if (RoleSetup::allowsGuestSetup()) {
+        if (RoleSetup::allowsGuestSetup() && ($user === null || $highest !== null)) {
             return true;
         }
 

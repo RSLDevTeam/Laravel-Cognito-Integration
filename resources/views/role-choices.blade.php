@@ -13,7 +13,7 @@
         @endforeach
     </select>
 </p>
-<p id="default-role-help">Assign this role when a user's Cognito role has no usable mapping. Create any missing role under Manage roles in role setup.</p>
+<p id="default-role-help">Assign this role to new local users without a role and at Cognito sign-in when no mapping applies. Create any missing role under Manage roles in role setup.</p>
 <p><label for="highest-role">Highest role for setup access</label><br>
     <select id="highest-role" name="highest_role" aria-describedby="highest-role-help" @required($highestRoles !== []) @disabled($highestRoles === [])>
         <option value="">Choose a highest role</option>

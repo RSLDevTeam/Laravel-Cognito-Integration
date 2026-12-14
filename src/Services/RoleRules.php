@@ -61,6 +61,23 @@ final class RoleRules
         return app($class);
     }
 
+    private function defaultRole(): ?string
+    {
+        $default = $this->settings->get('roles.default');
+
+        return $this->settings->get('roles.adapter') === SpatieRoleAdapter::class
+            && is_string($default) && $default !== '' && ! $this->isProtected($default) ? $default : null;
+    }
+
+    public function applyLocalDefault(Authenticatable $user): void
+    {
+        $default = $this->defaultRole();
+        if ($default === null || $this->settings->get('roles.enabled') !== true) {
+            return;
+        }
+        app(SpatieRoleAdapter::class)->assignDefault($user, $default);
+    }
+
     public function apply(Authenticatable $user, VerifiedIdentity $identity): void
     {
         $this->assertAllowed($identity);
@@ -69,9 +86,8 @@ final class RoleRules
         }
         $adapter = $this->adapter();
         $map = $this->settings->get('roles.map', []);
-        $default = $this->settings->get('roles.default');
-        $hasDefault = $adapter instanceof SpatieRoleAdapter && is_string($default) && $default !== '' && ! $this->isProtected($default);
-        $managed = $hasDefault ? [$default] : [];
+        $default = $this->defaultRole();
+        $managed = $default === null ? [] : [$default];
         foreach ($map as $roles) {
             $managed = array_merge($managed, (array) $roles);
         }
@@ -90,8 +106,8 @@ final class RoleRules
                 }
             }
         }
-        if ($hasDefault && $values !== []) {
-            if ($mapped !== [] && $this->settings->get('roles.create_mapped') !== true) {
+        if ($default !== null) {
+            if ($adapter instanceof SpatieRoleAdapter && $mapped !== [] && $this->settings->get('roles.create_mapped') !== true) {
                 $mapped = array_intersect($mapped, $adapter->existingRoles($mapped));
             }
             if ($mapped === []) {

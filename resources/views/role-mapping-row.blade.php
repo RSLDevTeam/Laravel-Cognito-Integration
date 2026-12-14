@@ -41,4 +41,8 @@
         </div>
         <button class="quiet" type="button" data-done-mapping>Done editing</button>
     </div>
+    <p>
+        <input type="hidden" name="mappings[{{ $index }}][sync_to_cognito]" value="0">
+        <label><input type="checkbox" name="mappings[{{ $index }}][sync_to_cognito]" value="1" @checked(in_array($syncToCognito, [true, 1, '1'], true))> Sync this role to Cognito</label>
+    </p>
 </fieldset>

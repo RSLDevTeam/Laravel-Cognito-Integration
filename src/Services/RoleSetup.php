@@ -168,10 +168,14 @@ final class RoleSetup
         return $urls;
     }
 
-    public function save(array $map, ?array $sync = null, ?array $localUrls = null, ?string $roleClaim = null, array $choices = []): void
+    public function save(array $map, ?array $sync = null, ?array $localUrls = null, ?string $roleClaim = null, array $choices = [], ?array $syncExclusions = null): void
     {
         $previous = $this->saved();
         $document = ['version' => $this->version(), 'map' => $map];
+        $syncExclusions = array_values(array_intersect($syncExclusions ?? $previous['role_sync_exclusions'] ?? [], array_keys($map)));
+        if ($syncExclusions !== []) {
+            $document['role_sync_exclusions'] = $syncExclusions;
+        }
         $roleClaim ??= $previous['role_claim'] ?? '';
         if ($roleClaim !== '') {
             $document['role_claim'] = $roleClaim;
